@@ -20,11 +20,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 class Base(DeclarativeBase):
     pass
 
-
-# ==========================================
 # ENUMS
-# ==========================================
-
 
 class LocationType(str, enum.Enum):
     STORAGE = "STORAGE"
@@ -78,9 +74,7 @@ class AlertType(str, enum.Enum):
     MICRO_COUNT_TASK = "MICRO_COUNT_TASK"
 
 
-# ==========================================
 # MODELS (11 ENTITIES)
-# ==========================================
 
 
 class Role(Base):

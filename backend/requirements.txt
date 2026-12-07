@@ -5,6 +5,7 @@ uvicorn[standard]>=0.32.0
 # Database ORM, Migrations & MySQL Driver
 sqlalchemy>=2.0.36
 alembic>=1.14.0
+PyMySQL>=1.1.1
 cryptography>=44.0.0          
 
 # Validation & Environment Settings
@@ -21,4 +22,3 @@ python-multipart>=0.0.17      # Required by FastAPI OAuth2PasswordRequestForm lo
 # Reporting & Export Generation (CSV / Excel / PDF)
 openpyxl>=3.1.5
 reportlab>=4.2.5
-pymysql>=1.1.1

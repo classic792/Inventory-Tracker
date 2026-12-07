@@ -38,13 +38,6 @@ class PartyType(str, enum.Enum):
     DONOR = "DONOR"
     BOTH = "BOTH"
 
-
-class AbcClass(str, enum.Enum):
-    A = "A"
-    B = "B"
-    C = "C"
-
-
 class BatchStatus(str, enum.Enum):
     AVAILABLE = "AVAILABLE"
     QUARANTINED = "QUARANTINED"
@@ -209,9 +202,6 @@ class Item(Base):
     pack_conversion_factor: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1
     )
-    abc_class: Mapped[AbcClass] = mapped_column(
-        Enum(AbcClass), nullable=False, default=AbcClass.C
-    )
     reorder_point: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lead_time_days: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     safety_stock: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -306,12 +296,10 @@ class StockTransaction(Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     device_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )
-
     supplier: Mapped["Supplier | None"] = relationship(back_populates="transactions")
     source_location: Mapped["Location | None"] = relationship(
         foreign_keys=[source_location_id]

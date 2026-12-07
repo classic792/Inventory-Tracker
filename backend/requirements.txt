@@ -22,3 +22,4 @@ python-multipart>=0.0.17      # Required by FastAPI OAuth2PasswordRequestForm lo
 # Reporting & Export Generation (CSV / Excel / PDF)
 openpyxl>=3.1.5
 reportlab>=4.2.5
+pymysql>=1.1.1

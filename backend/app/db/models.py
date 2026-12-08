@@ -20,11 +20,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 class Base(DeclarativeBase):
     pass
 
-
-# ==========================================
 # ENUMS
-# ==========================================
-
 
 class LocationType(str, enum.Enum):
     STORAGE = "STORAGE"
@@ -39,11 +35,10 @@ class PartyType(str, enum.Enum):
     BOTH = "BOTH"
 
 
-class AbcClass(str, enum.Enum):
+class ABCClass(str, enum.Enum):
     A = "A"
     B = "B"
     C = "C"
-
 
 class BatchStatus(str, enum.Enum):
     AVAILABLE = "AVAILABLE"
@@ -85,9 +80,7 @@ class AlertType(str, enum.Enum):
     MICRO_COUNT_TASK = "MICRO_COUNT_TASK"
 
 
-# ==========================================
 # MODELS (11 ENTITIES)
-# ==========================================
 
 
 class Role(Base):
@@ -189,6 +182,14 @@ class Supplier(Base):
     )
 
 
+class SkuSequence(Base):
+    __tablename__ = "sku_sequences"
+
+    prefix: Mapped[str] = mapped_column(String(3), primary_key=True)
+    # Manual SKUs can contain suffixes wider than a database integer.
+    last_number: Mapped[str] = mapped_column(String(79), nullable=False)
+
+
 class Item(Base):
     __tablename__ = "items"
 
@@ -206,11 +207,9 @@ class Item(Base):
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     base_uom: Mapped[str] = mapped_column(String(30), nullable=False)
     pack_uom: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    abc_class: Mapped[ABCClass | None] = mapped_column(Enum(ABCClass, name="abcclass"))
     pack_conversion_factor: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1
-    )
-    abc_class: Mapped[AbcClass] = mapped_column(
-        Enum(AbcClass), nullable=False, default=AbcClass.C
     )
     reorder_point: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lead_time_days: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -306,12 +305,10 @@ class StockTransaction(Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     device_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )
-
     supplier: Mapped["Supplier | None"] = relationship(back_populates="transactions")
     source_location: Mapped["Location | None"] = relationship(
         foreign_keys=[source_location_id]

@@ -1,4 +1,4 @@
-from app.routers import auth, categories, items, locations, suppliers, users
+from app.routers import auth, batches, categories, items, locations, suppliers, users
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -22,6 +22,7 @@ app.include_router(items.router)
 app.include_router(categories.router)
 app.include_router(locations.router)
 app.include_router(suppliers.router)
+app.include_router(batches.router)
 
 
 @app.get("/")

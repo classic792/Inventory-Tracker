@@ -1,11 +1,15 @@
-from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
-from sqlalchemy.orm import Session, joinedload
-
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, hash_password, verify_password
 from app.db.database import get_db
 from app.db.models import User
-from app.schemas.auth import LoginRequest, SupervisorPinRequest, SupervisorPinResponse, TokenResponse
 from app.routers.deps import get_current_user
+from app.schemas.auth import (
+    LoginRequest,
+    SupervisorPinRequest,
+    SupervisorPinResponse,
+    TokenResponse,
+)
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session, joinedload
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -13,7 +17,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 @router.post("/login", response_model=TokenResponse)
 async def login(
     request: Request,
-    payload: LoginRequest | None = Body(default=None),
+    payload: LoginRequest | None = None,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
     # Accept JSON for the API and OAuth2-style username/password form posts for clients
@@ -27,6 +31,9 @@ async def login(
     user = db.query(User).options(joinedload(User.role)).filter(User.email == str(payload.email).lower()).first()
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+    if not user.password_hash.startswith(("$argon2", "$2")):
+        user.password_hash = hash_password(payload.password)
+        db.commit()
     role = user.role
     return TokenResponse(
         access_token=create_access_token(user.id),

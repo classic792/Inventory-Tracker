@@ -10,10 +10,8 @@ class UserBase(BaseModel):
     phone_number: str | None = None
     is_active: bool = True
 
-
 class UserCreate(UserBase):
     password: str = Field(min_length=8)
-
 
 class UserUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=120)

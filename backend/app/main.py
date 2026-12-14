@@ -1,4 +1,6 @@
-from app.routers import auth, categories, items, locations, suppliers, users
+from app.routers import auth, categories, items, locations, suppliers, transaction, uploads, users
+from app.services.file_storage import PHOTO_DIR, PHOTO_PREFIX
+from fastapi.staticfiles import StaticFiles
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -22,6 +24,10 @@ app.include_router(items.router)
 app.include_router(categories.router)
 app.include_router(locations.router)
 app.include_router(suppliers.router)
+app.include_router(transaction.router)
+app.include_router(uploads.router)
+PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+app.mount(PHOTO_PREFIX, StaticFiles(directory=PHOTO_DIR), name="batch-photos")
 
 
 @app.get("/")

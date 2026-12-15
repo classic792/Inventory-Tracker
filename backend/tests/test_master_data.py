@@ -20,7 +20,7 @@ from app.db.models import Base, Batch, Role, User
 from app.main import app
 
 
-class MasterDataTests(unittest.TestCase):
+class ApiTestCase(unittest.TestCase):
     def isolated_database_url(self):
         # Opt-in MySQL runs use a fresh schema for each case.
         mysql_url = os.environ.get("MASTER_DATA_TEST_MYSQL_URL")
@@ -82,6 +82,8 @@ class MasterDataTests(unittest.TestCase):
         payload = {"category_id": self.category, "name": "Water", "base_uom": "bottle"}
         return self.create("items", **(payload | values))
 
+
+class MasterDataTests(ApiTestCase):
     def test_sku_allocation(self):
         self.start_api()
         first = self.item()

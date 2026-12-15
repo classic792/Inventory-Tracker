@@ -16,7 +16,7 @@ email-validator>=2.2.0
 
 # Authentication & Password Hashing (Staff/Admin RBAC)
 pyjwt>=2.10.0
-pwdlib[argon2]>=0.2.1
+pwdlib[argon2,bcrypt]>=0.2.1
 python-multipart>=0.0.17      # Required by FastAPI OAuth2PasswordRequestForm login endpoints
 
 # Reporting & Export Generation (CSV / Excel / PDF)

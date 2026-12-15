@@ -1,0 +1,311 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 3228 >>
+stream
+BT
+/F2 16 Tf
+1 0 0 1 54 744 Tm
+(Inventory Tracker Authentication Task) Tj
+/F1 10 Tf
+1 0 0 1 54 716 Tm
+(Complete walkthrough of the files involved in JWT authentication, role permission flags,) Tj
+/F1 10 Tf
+1 0 0 1 54 701 Tm
+(supervisor PIN approval, and admin user management.) Tj
+/F1 10 Tf
+1 0 0 1 54 679 Tm
+(Source implementation: Inventory-Tracker/backend/app) Tj
+/F2 16 Tf
+1 0 0 1 54 645 Tm
+(1. app/routers/auth.py) Tj
+/F1 10 Tf
+1 0 0 1 54 617 Tm
+(Defines the /api/auth router and three endpoints.) Tj
+/F1 10 Tf
+1 0 0 1 54 595 Tm
+(POST /api/auth/login accepts JSON email/password or OAuth2-style form credentials. It) Tj
+/F1 10 Tf
+1 0 0 1 54 580 Tm
+(loads the user and role, rejects unknown, inactive, or incorrectly authenticated users) Tj
+/F1 10 Tf
+1 0 0 1 54 565 Tm
+(with 401, verifies the password hash, creates a JWT, and returns the token plus) Tj
+/F1 10 Tf
+1 0 0 1 54 550 Tm
+(role_name, can_approve_adjustments, and can_edit_master_data.) Tj
+/F1 10 Tf
+1 0 0 1 54 528 Tm
+(GET /api/auth/me requires a Bearer token. The get_current_user dependency validates the) Tj
+/F1 10 Tf
+1 0 0 1 54 513 Tm
+(JWT and loads the active user. The response exposes the current user's identity, role,) Tj
+/F1 10 Tf
+1 0 0 1 54 498 Tm
+(and effective permission flags.) Tj
+/F1 10 Tf
+1 0 0 1 54 476 Tm
+(POST /api/auth/verify-supervisor-pin requires the active staff member to already be) Tj
+/F1 10 Tf
+1 0 0 1 54 461 Tm
+(authenticated. It loads the requested supervisor, requires an active manager-like role) Tj
+/F1 10 Tf
+1 0 0 1 54 446 Tm
+(and can_approve_adjustments=true, verifies supervisor_pin_hash, and returns) Tj
+/F1 10 Tf
+1 0 0 1 54 431 Tm
+(supervisor_id. It does not replace or revoke the active staff JWT.) Tj
+/F2 16 Tf
+1 0 0 1 54 397 Tm
+(2. app/core/security.py) Tj
+/F1 10 Tf
+1 0 0 1 54 369 Tm
+(Centralizes security operations.) Tj
+/F1 10 Tf
+1 0 0 1 54 347 Tm
+(hash_password and verify_password use pwdlib's recommended password hashing) Tj
+/F1 10 Tf
+1 0 0 1 54 332 Tm
+(configuration for staff passwords and supervisor PINs.) Tj
+/F1 10 Tf
+1 0 0 1 54 310 Tm
+(create_access_token creates a signed JWT with the user ID in the sub claim and an) Tj
+/F1 10 Tf
+1 0 0 1 54 295 Tm
+(expiration time.) Tj
+/F1 10 Tf
+1 0 0 1 54 273 Tm
+(decode_access_token validates the signature, algorithm, expiration, and sub claim.) Tj
+/F1 10 Tf
+1 0 0 1 54 258 Tm
+(Invalid tokens become HTTP 401 responses.) Tj
+/F2 16 Tf
+1 0 0 1 54 224 Tm
+(3. app/routers/deps.py) Tj
+/F1 10 Tf
+1 0 0 1 54 196 Tm
+(Provides reusable FastAPI dependencies.) Tj
+/F1 10 Tf
+1 0 0 1 54 174 Tm
+(get_current_user reads the HTTP Bearer token, decodes it, loads the user with the) Tj
+/F1 10 Tf
+1 0 0 1 54 159 Tm
+(related role, and rejects missing, invalid, unknown, or inactive accounts.) Tj
+/F1 10 Tf
+1 0 0 1 54 137 Tm
+(require_permissions can check role names, boolean role flags, or both. It creates the) Tj
+/F1 10 Tf
+1 0 0 1 54 122 Tm
+(reusable require_master_data_editor, require_adjustment_approver, and require_admin) Tj
+/F1 10 Tf
+1 0 0 1 54 107 Tm
+(dependencies.) Tj
+/F1 10 Tf
+1 0 0 1 54 85 Tm
+(The master-data dependency checks can_edit_master_data. Users without that flag receive) Tj
+/F1 10 Tf
+1 0 0 1 54 70 Tm
+(HTTP 403 before item, category, or location changes run.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 2963 >>
+stream
+BT
+/F2 16 Tf
+1 0 0 1 54 744 Tm
+(4. app/db/models.py) Tj
+/F1 10 Tf
+1 0 0 1 54 716 Tm
+(Role stores role_name, can_approve_adjustments, and can_edit_master_data.) Tj
+/F1 10 Tf
+1 0 0 1 54 694 Tm
+(User stores role_id, email, password_hash, supervisor_pin_hash, is_active, and profile) Tj
+/F1 10 Tf
+1 0 0 1 54 679 Tm
+(information. The User.role relationship lets the routers read role permissions.) Tj
+/F1 10 Tf
+1 0 0 1 54 657 Tm
+(The supervisor PIN is stored only as supervisor_pin_hash; the plain PIN is never) Tj
+/F1 10 Tf
+1 0 0 1 54 642 Tm
+(persisted or returned.) Tj
+/F2 16 Tf
+1 0 0 1 54 608 Tm
+(5. app/schemas/auth.py) Tj
+/F1 10 Tf
+1 0 0 1 54 580 Tm
+(LoginRequest validates email and password.) Tj
+/F1 10 Tf
+1 0 0 1 54 558 Tm
+(TokenResponse defines the login response: access_token, token_type, role_name, and both) Tj
+/F1 10 Tf
+1 0 0 1 54 543 Tm
+(permission flags.) Tj
+/F1 10 Tf
+1 0 0 1 54 521 Tm
+(SupervisorPinRequest validates supervisor_id and pin. SupervisorPinResponse returns only) Tj
+/F1 10 Tf
+1 0 0 1 54 506 Tm
+(supervisor_id after successful verification.) Tj
+/F2 16 Tf
+1 0 0 1 54 472 Tm
+(6. app/routers/users.py and app/schemas/user.py) Tj
+/F1 10 Tf
+1 0 0 1 54 444 Tm
+(The users router exposes POST /api/users, GET /api/users, and PATCH /api/users/{id}.) Tj
+/F1 10 Tf
+1 0 0 1 54 429 Tm
+(These operations require the admin role.) Tj
+/F1 10 Tf
+1 0 0 1 54 407 Tm
+(User creation hashes the password, validates the role, prevents duplicate emails, and) Tj
+/F1 10 Tf
+1 0 0 1 54 392 Tm
+(never exposes password or PIN hashes.) Tj
+/F1 10 Tf
+1 0 0 1 54 370 Tm
+(User updates can change profile data, role, active status, or password. Password changes) Tj
+/F1 10 Tf
+1 0 0 1 54 355 Tm
+(are hashed before storage.) Tj
+/F1 10 Tf
+1 0 0 1 54 333 Tm
+(PATCH /api/users/{id}/supervisor-pin hashes the submitted PIN into supervisor_pin_hash.) Tj
+/F1 10 Tf
+1 0 0 1 54 318 Tm
+(It returns a safe user response without the hash.) Tj
+/F2 16 Tf
+1 0 0 1 54 284 Tm
+(7. Master-data routers and schemas) Tj
+/F1 10 Tf
+1 0 0 1 54 256 Tm
+(items.py, categories.py, and locations.py provide list, create, and update endpoints for) Tj
+/F1 10 Tf
+1 0 0 1 54 241 Tm
+(the master-data entities.) Tj
+/F1 10 Tf
+1 0 0 1 54 219 Tm
+(Create and PATCH operations use require_master_data_editor. A role with) Tj
+/F1 10 Tf
+1 0 0 1 54 204 Tm
+(can_edit_master_data=false receives HTTP 403.) Tj
+/F1 10 Tf
+1 0 0 1 54 182 Tm
+(The schemas in item.py, category.py, and location.py validate incoming fields and) Tj
+/F1 10 Tf
+1 0 0 1 54 167 Tm
+(response shapes. Item and location creation also validate related entities where needed.) Tj
+/F2 16 Tf
+1 0 0 1 54 133 Tm
+(8. app/db/database.py and core/config.py) Tj
+/F1 10 Tf
+1 0 0 1 54 105 Tm
+(database.py creates the SQLAlchemy engine and session factory, and get_db supplies one) Tj
+/F1 10 Tf
+1 0 0 1 54 90 Tm
+(database session per request before closing it.) Tj
+/F1 10 Tf
+1 0 0 1 54 68 Tm
+(config.py reads DATABASE_URL, JWT_SECRET_KEY, JWT_ALGORITHM, and) Tj
+ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 1562 >>
+stream
+BT
+/F1 10 Tf
+1 0 0 1 54 744 Tm
+(ACCESS_TOKEN_EXPIRE_MINUTES from environment configuration. Development defaults are) Tj
+/F1 10 Tf
+1 0 0 1 54 729 Tm
+(provided for JWT settings.) Tj
+/F2 16 Tf
+1 0 0 1 54 695 Tm
+(9. app/main.py and migration context) Tj
+/F1 10 Tf
+1 0 0 1 54 667 Tm
+(main.py registers auth, users, items, categories, and locations routers with the FastAPI) Tj
+/F1 10 Tf
+1 0 0 1 54 652 Tm
+(application.) Tj
+/F1 10 Tf
+1 0 0 1 54 630 Tm
+(The existing Alembic migration creates roles and users with the permission columns and) Tj
+/F1 10 Tf
+1 0 0 1 54 615 Tm
+(supervisor_pin_hash column required by this implementation.) Tj
+/F1 10 Tf
+1 0 0 1 54 593 Tm
+(The normal runtime flow is: login -> receive JWT -> send Bearer JWT -> dependency loads) Tj
+/F1 10 Tf
+1 0 0 1 54 578 Tm
+(active user -> role/flag dependency authorizes the operation.) Tj
+/F2 16 Tf
+1 0 0 1 54 544 Tm
+(10. Verification behavior) Tj
+/F1 10 Tf
+1 0 0 1 54 516 Tm
+(A user whose role has can_edit_master_data=false is authenticated but receives 403 when) Tj
+/F1 10 Tf
+1 0 0 1 54 501 Tm
+(creating or editing items, categories, or locations.) Tj
+/F1 10 Tf
+1 0 0 1 54 479 Tm
+(A valid active manager PIN with can_approve_adjustments=true returns the approving) Tj
+/F1 10 Tf
+1 0 0 1 54 464 Tm
+(supervisor_id.) Tj
+/F1 10 Tf
+1 0 0 1 54 442 Tm
+(An invalid PIN returns 401. An inactive or unauthorized supervisor returns 403.) Tj
+/F1 10 Tf
+1 0 0 1 54 420 Tm
+(Supervisor verification is an in-session approval check; it does not log out the active) Tj
+/F1 10 Tf
+1 0 0 1 54 405 Tm
+(staff member.) Tj
+ET
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000133 00000 n 
+0000000203 00000 n 
+0000000278 00000 n 
+0000000414 00000 n 
+0000003693 00000 n 
+0000003829 00000 n 
+0000006843 00000 n 
+0000006980 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+8594
+%%EOF

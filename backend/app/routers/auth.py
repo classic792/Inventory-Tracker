@@ -31,7 +31,7 @@ async def login(
     return TokenResponse(
         access_token=create_access_token(user.id),
         role_name=role.role_name,
-        can_approve_adjustments=role.can_approve_adjustments,
+         can_approve_adjustments=role.can_approve_adjustments,
         can_edit_master_data=role.can_edit_master_data,
     )
 

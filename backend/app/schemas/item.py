@@ -1,8 +1,6 @@
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.db.models import AbcClass
-
 
 class ItemCreate(BaseModel):
     category_id: int
@@ -13,7 +11,6 @@ class ItemCreate(BaseModel):
     outer_pack_barcode: str | None = None
     pack_uom: str | None = None
     pack_conversion_factor: int = 1
-    abc_class: AbcClass = AbcClass.C
     reorder_point: int = 0
     lead_time_days: int = 1
     safety_stock: int = 0
@@ -33,7 +30,6 @@ class ItemUpdate(BaseModel):
     outer_pack_barcode: str | None = None
     pack_uom: str | None = None
     pack_conversion_factor: int | None = None
-    abc_class: AbcClass | None = None
     reorder_point: int | None = None
     lead_time_days: int | None = None
     safety_stock: int | None = None

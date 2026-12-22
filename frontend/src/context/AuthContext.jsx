@@ -1,59 +1,79 @@
-
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
+import { AuthContext } from './authContext'
 
-const AuthContext = createContext()
+const tokenKey = 'token'
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [session, setSession] = useState(null)
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(tokenKey)))
 
-  useEffect(() => {
-    const restoreLogin = async () => {
-      const token = localStorage.getItem('token')
-
-      if (!token) {
-        setLoading(false)
-        return
-      }
-
-      try {
-        const response = await api.get('/api/auth/me')
-        setUser(response.data)
-      } catch {
-        localStorage.removeItem('token')
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    restoreLogin()
+  const logout = useCallback(() => {
+    localStorage.removeItem(tokenKey)
+    setSession(null)
+    setLoading(false)
   }, [])
 
-  const login = async (email, password) => {
-    const response = await api.post('/api/auth/login', {
-      email,
-      password,
-    })
+  const refreshUser = useCallback(async (signal) => {
+    const token = localStorage.getItem(tokenKey)
+    if (!token) return
+    try {
+      const { data } = await api.get('/api/auth/me', { signal })
+      if (!signal?.aborted && token === localStorage.getItem(tokenKey)) {
+        setSession({ token, user: data })
+      }
+    } catch (error) {
+      if (!signal?.aborted && token === localStorage.getItem(tokenKey)) logout()
+      throw error
+    }
+  }, [logout])
 
-    localStorage.setItem('token', response.data.access_token)
+  useEffect(() => {
+    const controller = new AbortController()
+    async function restore() {
+      try {
+        await refreshUser(controller.signal)
+      } catch {
+        // refreshUser already cleared the failed session.
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+    restore()
 
-    const userResponse = await api.get('/api/auth/me')
-    setUser(userResponse.data)
+    const reset = () => setSession(null)
+    const sync = event => {
+      if (!event.key || event.key === tokenKey) window.location.reload()
+    }
+    window.addEventListener('auth:unauthorized', reset)
+    window.addEventListener('storage', sync)
+    return () => {
+      controller.abort()
+      window.removeEventListener('auth:unauthorized', reset)
+      window.removeEventListener('storage', sync)
+    }
+  }, [refreshUser])
+
+  async function login(email, password) {
+    const { data } = await api.post('/api/auth/login', { email, password })
+    if (!data.access_token) throw new Error('Missing access token')
+    localStorage.setItem(tokenKey, data.access_token)
+    await refreshUser()
+    return data
   }
 
-  const logout = () => {
-    localStorage.removeItem('token')
-    setUser(null)
+  const user = session?.user ?? null
+  const value = {
+    token: session?.token ?? null,
+    user,
+    loading,
+    login,
+    logout,
+    refreshUser,
+    role_name: user?.role_name,
+    can_approve_adjustments: user?.can_approve_adjustments ?? false,
+    can_edit_master_data: user?.can_edit_master_data ?? false,
   }
 
-  return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
-      {children}
-    </AuthContext.Provider>
-  )
-}
-
-export function useAuth() {
-  return useContext(AuthContext)
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

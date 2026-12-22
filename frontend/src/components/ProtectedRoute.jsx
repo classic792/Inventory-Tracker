@@ -1,19 +1,11 @@
-
 import { Navigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
+import DashboardLayout from './layout/DashboardLayout'
 
-function ProtectedRoute({ children, permission }) {
-  const { user } = useAuth()
-
-  if (!user) {
-    return <Navigate to="/login" replace />
-  }
-
-  if (permission && !user[permission]) {
-    return <h2>Access Denied: You do not have permission.</h2>
-  }
-
-  return children
+export default function ProtectedRoute({ children, allowed }) {
+  const { user, loading } = useAuth()
+  if (loading) return <p>Loading...</p>
+  if (!user) return <Navigate to="/login" replace />
+  if (allowed && !allowed(user)) return <Navigate to="/access-denied" replace />
+  return <DashboardLayout>{children}</DashboardLayout>
 }
-
-export default ProtectedRoute

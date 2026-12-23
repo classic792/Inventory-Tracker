@@ -223,4 +223,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Local inventory database and backups
+backend/inventory.db
+backend/app/db/models.py.backup
+
+# Generated batch date uploads
 /backend/uploads/batch-dates/

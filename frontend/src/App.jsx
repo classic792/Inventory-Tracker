@@ -1,88 +1,130 @@
-import { navigation } from './navigation'
 
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
+import Users from './pages/Users'
+import Transfers from './pages/Transfers'
+import Reports from './pages/Reports'
+import Inventory from './pages/Inventory'
+import Items from './pages/Items'
+import Adjustments from './pages/Adjustments'
+import Requests from './pages/Requests'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider, useAuth } from './context/AuthContext'
+import ProtectedRoute from './components/ProtectedRoute'
+import Sidebar from './components/Sidebar'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
-import { useAuth } from './context/useAuth'
-import StockAdjustment from './pages/StockAdjustment'
-import ProtectedRoute from './components/ProtectedRoute'
+import './App.css'
 
-function LoadingScreen() {
+
+function AppLayout({ children }) {
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      Loading...
+    <div className="app-layout">
+      <Sidebar />
+      <main className="main-content">
+        {children}
+      </main>
     </div>
   )
 }
 
-function LoginRoute() {
+function AppRoutes() {
   const { user, loading } = useAuth()
-  if (loading) return <LoadingScreen />
-  return user ? <Navigate to="/dashboard" replace /> : <Login />
-}
 
-function AccessDenied() {
+  if (loading) return <p>Loading...</p>
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100">
-      <h1 className="text-4xl font-bold text-red-600">
-        Access Denied
-      </h1>
+    <Routes>
+      <Route
+        path="/login"
+        element={user ? <Navigate to="/" replace /> : <Login />}
+      />
 
-      <p className="text-slate-600 mt-3">
-        You do not have permission to access this page.
-      </p>
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Dashboard /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
 
-      <Link
-        to="/dashboard"
-        className="mt-6 bg-[#142B4A] text-white px-6 py-3 rounded-lg"
-      >
-        Return to Dashboard
-      </Link>
-    </div>
+      <Route
+        path="/items"
+        element={
+          <ProtectedRoute permission="can_edit_master_data">
+            <AppLayout><Items /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Inventory /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/adjustments"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Adjustments /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/requests"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Requests /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/transfers"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Transfers /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/reports"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Reports /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/users"
+        element={
+          <ProtectedRoute>
+            {user?.role_name?.toLowerCase() === 'admin'
+              ? <AppLayout><Users /></AppLayout>
+              : <h2>Access Denied</h2>}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   )
 }
 
-function PlaceholderPage({ title }) {
-  return (
-    <div className="min-h-screen bg-slate-100 p-8">
-      <h1 className="text-3xl font-bold text-slate-800">
-        {title}
-      </h1>
-
-      <p className="mt-3 text-slate-500">
-        This page is under development.
-      </p>
-
-      <Link
-        to="/dashboard"
-        className="inline-block mt-6 text-blue-700 hover:underline"
-      >
-        Return to Dashboard
-      </Link>
-    </div>
-  )
-}
-
-const pages = {
-  '/dashboard': <Dashboard />,
-  '/adjustments': <StockAdjustment />,
-}
-
-export default function App() {
+function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<LoginRoute />} />
-        {navigation.map(({ path, label, allowed }) => (
-          <Route key={path} path={path} element={
-            <ProtectedRoute allowed={allowed}>
-              {pages[path] ?? <PlaceholderPage title={label} />}
-            </ProtectedRoute>
-          } />
-        ))}
-        <Route path="/access-denied" element={<AccessDenied />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
     </BrowserRouter>
   )
 }
+
+export default App

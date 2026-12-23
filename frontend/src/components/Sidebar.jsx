@@ -1,66 +1,88 @@
-import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
-import { Menu, LogOut, X } from 'lucide-react'
-import { navigation } from '../navigation'
-import { useAuth } from '../context/useAuth'
 
-export default function Sidebar() {
+import { NavLink } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import {
+  LayoutDashboard,
+  Package,
+  Users,
+  Boxes,
+  ClipboardList,
+  ArrowLeftRight,
+  BarChart3,
+  Settings,
+  LogOut,
+  Warehouse,
+} from 'lucide-react'
+
+function Sidebar() {
   const { user, logout } = useAuth()
-  const [open, setOpen] = useState(false)
+
+  const links = [
+    { name: 'Dashboard', path: '/', icon: LayoutDashboard },
+    { name: 'Items Catalog', path: '/items', icon: Package, permission: true },
+    { name: 'Inventory', path: '/inventory', icon: Boxes },
+    { name: 'Stock Adjustments', path: '/adjustments', icon: ClipboardList },
+    { name: 'Requests', path: '/requests', icon: ClipboardList },
+    { name: 'Transfers', path: '/transfers', icon: ArrowLeftRight },
+    { name: 'Reports', path: '/reports', icon: BarChart3 },
+    { name: 'Users', path: '/users', icon: Users, admin: true },
+  ]
 
   return (
-    <aside className="md:w-64 md:shrink-0 md:min-h-screen bg-[#142B4A] text-white flex flex-col">
-      <div className="flex items-center justify-between p-4 md:p-6 border-b border-white/10">
-        <h1 className="text-lg font-bold">INVENTORY TRACKER</h1>
-        <button aria-label="Toggle navigation" aria-expanded={open} aria-controls="sidebar"
-          className="md:hidden p-2" onClick={() => setOpen(!open)}>
-          {open ? <X /> : <Menu />}
-        </button>
+    <aside className="sidebar">
+      <div className="sidebar-brand">
+        <div className="sidebar-logo">
+          <Warehouse size={23} />
+        </div>
+        <div>
+          <h2>StockFlow</h2>
+          <span>INVENTORY SYSTEM</span>
+        </div>
       </div>
-      <div id="sidebar" className={`${open ? 'flex' : 'hidden'} md:flex flex-col flex-1`}>
-        <div className="px-6 py-5 border-b border-white/10">
-          <p className="font-semibold">{user?.full_name}</p>
-          <p className="text-sm text-blue-200 capitalize">
-            {user?.role_name}
-          </p>
+
+      <div className="sidebar-section-label">WORKSPACE</div>
+
+      <nav className="sidebar-nav">
+        {links.map((link) => {
+          if (link.permission && !user?.can_edit_master_data) return null
+          if (link.admin && user?.role_name?.toLowerCase() !== 'admin') return null
+
+          const Icon = link.icon
+
+          return (
+            <NavLink
+              key={link.path}
+              to={link.path}
+              end={link.path === '/'}
+              className={({ isActive }) =>
+                `sidebar-link ${isActive ? 'active' : ''}`
+              }
+            >
+              <Icon size={19} />
+              <span>{link.name}</span>
+            </NavLink>
+          )
+        })}
+      </nav>
+
+      <div className="sidebar-bottom">
+        <div className="sidebar-user">
+          <div className="user-avatar">
+            {user?.full_name?.charAt(0)?.toUpperCase() || 'U'}
+          </div>
+          <div className="user-info">
+            <strong>{user?.full_name || 'User'}</strong>
+            <span>{user?.role_name || 'Staff'}</span>
+          </div>
         </div>
 
-        <nav className="flex-1 p-4 space-y-2">
-          {navigation
-            .filter(link => !link.allowed || link.allowed(user))
-            .map(link => {
-              const Icon = link.icon
-
-              return (
-                <NavLink
-                  key={link.path}
-                  to={link.path}
-                  onClick={() => setOpen(false)}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg px-4 py-3 transition ${
-                      isActive
-                        ? 'bg-white text-[#142B4A] font-semibold'
-                        : 'text-blue-100 hover:bg-white/10'
-                    }`
-                  }
-                >
-                  <Icon size={19} />
-                  {link.label}
-                </NavLink>
-              )
-            })}
-        </nav>
-
-        <div className="p-4 border-t border-white/10">
-          <button
-            onClick={logout}
-            className="flex items-center gap-3 w-full px-4 py-3 rounded-lg text-blue-100 hover:bg-white/10"
-          >
-            <LogOut size={19} />
-            Logout
-          </button>
-        </div>
+        <button className="logout-button" onClick={logout}>
+          <LogOut size={18} />
+          <span>Sign out</span>
+        </button>
       </div>
     </aside>
   )
 }
+
+export default Sidebar

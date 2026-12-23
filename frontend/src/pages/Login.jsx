@@ -32,15 +32,56 @@ function Login() {
       <div className="login-card">
 
         <section className="login-brand">
-          <div className="brand-icon">IT</div>
-          <p className="brand-label">INVENTORY MANAGEMENT SYSTEM</p>
-          <h1>Manage your inventory with confidence.</h1>
-          <p className="brand-description">
-            Keep track of stock, monitor resources and manage
-            your inventory operations from one place.
-          </p>
+
+          <div className="brand-lockup">
+            <div className="brand-icon">
+              <svg viewBox="0 0 48 48" fill="none">
+                <path d="M6 17L24 7L42 17V38H6V17Z"
+                  stroke="currentColor" strokeWidth="3"
+                  strokeLinejoin="round" />
+                <path d="M6 17L24 27L42 17M24 27V38"
+                  stroke="currentColor" strokeWidth="3"
+                  strokeLinejoin="round" />
+                <path d="M15 12L33 22"
+                  stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </div>
+
+            <div className="brand-name">
+              <strong>StockFlow</strong>
+              <span>INVENTORY MANAGEMENT</span>
+            </div>
+          </div>
+
+          <div className="brand-content">
+            <p className="brand-label">SMART INVENTORY. BETTER CONTROL.</p>
+
+            <h1>Your inventory, under control.</h1>
+
+            <p className="brand-description">
+              Manage stock, track movements, monitor requests and
+              keep your entire inventory operation organized
+              from one powerful workspace.
+            </p>
+
+            <div className="brand-features">
+              <div className="brand-feature">
+                <span>✓</span>
+                Real-time stock visibility
+              </div>
+              <div className="brand-feature">
+                <span>✓</span>
+                Smarter inventory tracking
+              </div>
+              <div className="brand-feature">
+                <span>✓</span>
+                Controlled stock operations
+              </div>
+            </div>
+          </div>
+
           <div className="brand-footer">
-            Smart. Secure. Organized.
+            STOCKFLOW <span>•</span> SMART. SECURE. ORGANIZED.
           </div>
         </section>
 

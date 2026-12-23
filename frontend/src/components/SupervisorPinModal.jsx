@@ -1,4 +1,3 @@
-
 import { useState } from 'react'
 import api from '../services/api'
 
@@ -6,10 +5,12 @@ function SupervisorPinModal({ onVerified, onClose }) {
   const [supervisorId, setSupervisorId] = useState('')
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   const handleVerify = async (e) => {
     e.preventDefault()
     setError('')
+    setLoading(true)
 
     try {
       const response = await api.post('/api/auth/verify-supervisor-pin', {
@@ -17,9 +18,11 @@ function SupervisorPinModal({ onVerified, onClose }) {
         pin,
       })
 
-      onVerified(response.data.supervisor_id)
+      onVerified(response.data.supervisor_id, pin)
     } catch (err) {
       setError(err.response?.data?.detail || 'PIN verification failed')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -47,7 +50,9 @@ function SupervisorPinModal({ onVerified, onClose }) {
 
         {error && <p className="error">{error}</p>}
 
-        <button type="submit">Verify PIN</button>
+        <button type="submit" disabled={loading}>
+          {loading ? 'Verifying...' : 'Verify PIN'}
+        </button>
         <button type="button" onClick={onClose}>Cancel</button>
       </form>
     </div>

@@ -1,21 +1,29 @@
 
+import Users from './pages/Users'
+import Transfers from './pages/Transfers'
+import Reports from './pages/Reports'
+import Inventory from './pages/Inventory'
+import Items from './pages/Items'
+import Adjustments from './pages/Adjustments'
+import Requests from './pages/Requests'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Sidebar from './components/Sidebar'
 import Login from './pages/Login'
+import Dashboard from './pages/Dashboard'
 import './App.css'
 
-function Dashboard() {
-  return <h1>Inventory Dashboard</h1>
-}
 
-function Items() {
-  return <h1>Manage Items</h1>
-}
-
-function Users() {
-  return <h1>Manage Users</h1>
+function AppLayout({ children }) {
+  return (
+    <div className="app-layout">
+      <Sidebar />
+      <main className="main-content">
+        {children}
+      </main>
+    </div>
+  )
 }
 
 function AppRoutes() {
@@ -25,18 +33,16 @@ function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
+      <Route
+        path="/login"
+        element={user ? <Navigate to="/" replace /> : <Login />}
+      />
 
       <Route
         path="/"
         element={
           <ProtectedRoute>
-            <div className="app-layout">
-              <Sidebar />
-              <main className="main-content">
-                <Dashboard />
-              </main>
-            </div>
+            <AppLayout><Dashboard /></AppLayout>
           </ProtectedRoute>
         }
       />
@@ -45,10 +51,52 @@ function AppRoutes() {
         path="/items"
         element={
           <ProtectedRoute permission="can_edit_master_data">
-            <div className="app-layout">
-              <Sidebar />
-              <main className="main-content"><Items /></main>
-            </div>
+            <AppLayout><Items /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/inventory"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Inventory /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/adjustments"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Adjustments /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/requests"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Requests /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/transfers"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Transfers /></AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/reports"
+        element={
+          <ProtectedRoute>
+            <AppLayout><Reports /></AppLayout>
           </ProtectedRoute>
         }
       />
@@ -58,7 +106,7 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             {user?.role_name?.toLowerCase() === 'admin'
-              ? <div className="app-layout"><Sidebar /><main className="main-content"><Users /></main></div>
+              ? <AppLayout><Users /></AppLayout>
               : <h2>Access Denied</h2>}
           </ProtectedRoute>
         }

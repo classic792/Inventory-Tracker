@@ -223,3 +223,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local inventory database and backups
+backend/inventory.db
+backend/app/db/models.py.backup

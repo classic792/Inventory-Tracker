@@ -1,27 +1,86 @@
 
-import { Link } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import {
+  LayoutDashboard,
+  Package,
+  Users,
+  Boxes,
+  ClipboardList,
+  ArrowLeftRight,
+  BarChart3,
+  Settings,
+  LogOut,
+  Warehouse,
+} from 'lucide-react'
 
 function Sidebar() {
   const { user, logout } = useAuth()
 
+  const links = [
+    { name: 'Dashboard', path: '/', icon: LayoutDashboard },
+    { name: 'Items Catalog', path: '/items', icon: Package, permission: true },
+    { name: 'Inventory', path: '/inventory', icon: Boxes },
+    { name: 'Stock Adjustments', path: '/adjustments', icon: ClipboardList },
+    { name: 'Requests', path: '/requests', icon: ClipboardList },
+    { name: 'Transfers', path: '/transfers', icon: ArrowLeftRight },
+    { name: 'Reports', path: '/reports', icon: BarChart3 },
+    { name: 'Users', path: '/users', icon: Users, admin: true },
+  ]
+
   return (
     <aside className="sidebar">
-      <h2>Inventory Tracker</h2>
+      <div className="sidebar-brand">
+        <div className="sidebar-logo">
+          <Warehouse size={23} />
+        </div>
+        <div>
+          <h2>StockFlow</h2>
+          <span>INVENTORY SYSTEM</span>
+        </div>
+      </div>
 
-      <nav>
-        <Link to="/">Dashboard</Link>
+      <div className="sidebar-section-label">WORKSPACE</div>
 
-        {user?.can_edit_master_data && (
-          <Link to="/items">Manage Items</Link>
-        )}
+      <nav className="sidebar-nav">
+        {links.map((link) => {
+          if (link.permission && !user?.can_edit_master_data) return null
+          if (link.admin && user?.role_name?.toLowerCase() !== 'admin') return null
 
-        {user?.role_name?.toLowerCase() === 'admin' && (
-          <Link to="/users">Manage Users</Link>
-        )}
+          const Icon = link.icon
+
+          return (
+            <NavLink
+              key={link.path}
+              to={link.path}
+              end={link.path === '/'}
+              className={({ isActive }) =>
+                `sidebar-link ${isActive ? 'active' : ''}`
+              }
+            >
+              <Icon size={19} />
+              <span>{link.name}</span>
+            </NavLink>
+          )
+        })}
       </nav>
 
-      <button onClick={logout}>Logout</button>
+      <div className="sidebar-bottom">
+        <div className="sidebar-user">
+          <div className="user-avatar">
+            {user?.full_name?.charAt(0)?.toUpperCase() || 'U'}
+          </div>
+          <div className="user-info">
+            <strong>{user?.full_name || 'User'}</strong>
+            <span>{user?.role_name || 'Staff'}</span>
+          </div>
+        </div>
+
+        <button className="logout-button" onClick={logout}>
+          <LogOut size={18} />
+          <span>Sign out</span>
+        </button>
+      </div>
     </aside>
   )
 }

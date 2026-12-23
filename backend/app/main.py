@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, categories, items, locations, users
+from app.routers import auth, batches, categories, items, locations, users
 
 app = FastAPI(
     title="Inventory Tracker API",
@@ -22,6 +22,7 @@ app.include_router(users.router)
 app.include_router(items.router)
 app.include_router(categories.router)
 app.include_router(locations.router)
+app.include_router(batches.router)
 
 
 @app.get("/")

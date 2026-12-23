@@ -1,166 +1,151 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session, joinedload
 
-from app.core.security import verify_password
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.routers.auth import check_supervisor_pin
+from app.schemas.auth import SupervisorPinRequest
 from app.db.database import get_db
 from app.db.models import (
     AdjustmentType,
     Batch,
     BatchStatus,
+    Item,
+    Location,
     StockAdjustment,
     User,
 )
 from app.routers.deps import get_current_user
+from app.schemas.adjustment import (
+    StockAdjustmentCreate,
+    StockAdjustmentResponse,
+)
 
 router = APIRouter(prefix="/api/adjustments", tags=["adjustments"])
 
 
-class AdjustmentCreate(BaseModel):
-    batch_id: int
-    adjustment_type: AdjustmentType
-    reason_code: str = Field(min_length=1, max_length=80)
-    counted_quantity: int = Field(ge=0)
-    supervisor_id: int
-    supervisor_pin: str = Field(min_length=1)
-    evidence_photo_url: str | None = None
-    notes: str | None = None
-
-
-@router.post("", status_code=status.HTTP_201_CREATED)
-def create_adjustment(
-    payload: AdjustmentCreate,
-    db: Session = Depends(get_db),
-    staff: User = Depends(get_current_user),
-):
-    batch = (
-        db.query(Batch)
-        .options(joinedload(Batch.item), joinedload(Batch.location))
-        .filter(Batch.id == payload.batch_id)
-        .with_for_update()
-        .first()
-    )
-
-    if batch is None:
-        raise HTTPException(status_code=404, detail="Batch not found")
-
-    supervisor = (
-        db.query(User)
-        .options(joinedload(User.role))
-        .filter(User.id == payload.supervisor_id)
-        .first()
-    )
-
-    role_name = supervisor.role.role_name.casefold() if supervisor else ""
-    authorized_role = (
-        role_name in {"admin", "manager", "supervisor"}
-        or "manager" in role_name
-    )
-
-    if (
-        supervisor is None
-        or not supervisor.is_active
-        or not authorized_role
-        or not supervisor.role.can_approve_adjustments
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Supervisor is not authorized to approve adjustments",
-        )
-
-    if (
-        not supervisor.supervisor_pin_hash
-        or not verify_password(
-            payload.supervisor_pin,
-            supervisor.supervisor_pin_hash,
-        )
-    ):
-        raise HTTPException(status_code=401, detail="Invalid supervisor PIN")
-
-    expected = batch.quantity_remaining
-    counted = payload.counted_quantity
-    delta = counted - expected
-
-    if payload.adjustment_type != AdjustmentType.BLIND_CYCLE_COUNT and delta > 0:
-        raise HTTPException(
-            status_code=400,
-            detail="Only blind cycle counts can increase stock",
-        )
-
-    if counted == 0:
-        batch.status = BatchStatus.DEPLETED
-    elif batch.status == BatchStatus.DEPLETED:
-        batch.status = BatchStatus.AVAILABLE
-
-    adjustment = StockAdjustment(
-        item_id=batch.item_id,
-        batch_id=batch.id,
-        location_id=batch.location_id,
-        adjustment_type=payload.adjustment_type,
-        reason_code=payload.reason_code.strip(),
-        expected_quantity=expected,
-        counted_quantity=counted,
-        quantity_delta=delta,
-        evidence_photo_url=payload.evidence_photo_url,
-        performed_by_id=staff.id,
-        approved_by_id=supervisor.id,
-        notes=payload.notes,
-    )
-
-    batch.quantity_remaining = counted
-    db.add(adjustment)
-
-    try:
-        db.commit()
-        db.refresh(adjustment)
-    except Exception:
-        db.rollback()
-        raise
-
-    return {
-        "message": "Stock adjustment completed successfully",
-        "adjustment_id": adjustment.id,
-        "item_name": batch.item.name,
-        "batch_number": batch.batch_number,
-        "expected_quantity": expected,
-        "counted_quantity": counted,
-        "quantity_delta": delta,
-        "status": batch.status.value,
-        "approved_by": supervisor.full_name,
-    }
-
-
-@router.get("")
+@router.get("", response_model=list[StockAdjustmentResponse])
 def list_adjustments(
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    records = (
+    return (
         db.query(StockAdjustment)
-        .options(
-            joinedload(StockAdjustment.item),
-            joinedload(StockAdjustment.batch),
-            joinedload(StockAdjustment.performed_by),
-            joinedload(StockAdjustment.approved_by),
-        )
         .order_by(StockAdjustment.created_at.desc())
         .all()
     )
 
-    return [
-        {
-            "id": record.id,
-            "item_name": record.item.name,
-            "batch_number": record.batch.batch_number,
-            "adjustment_type": record.adjustment_type.value,
-            "reason_code": record.reason_code,
-            "expected_quantity": record.expected_quantity,
-            "counted_quantity": record.counted_quantity,
-            "quantity_delta": record.quantity_delta,
-            "performed_by": record.performed_by.full_name,
-            "approved_by": record.approved_by.full_name,
-            "notes": record.notes,
-            "created_at": record.created_at,
-        }
-        for record in records
-    ]
+
+@router.post(
+    "",
+    response_model=StockAdjustmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_adjustment(
+    payload: StockAdjustmentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        # Lock the batch to prevent concurrent adjustments.
+        batch = (
+            db.query(Batch)
+            .filter(Batch.id == payload.batch_id)
+            .with_for_update()
+            .first()
+        )
+
+        if batch is None:
+            raise HTTPException(404, "Batch not found")
+
+        if (
+            batch.item_id != payload.item_id
+            or batch.location_id != payload.location_id
+        ):
+            raise HTTPException(
+                422,
+                "The selected batch does not belong to this item and location.",
+            )
+
+        item = db.get(Item, payload.item_id)
+        location = db.get(Location, payload.location_id)
+
+        if item is None or location is None:
+            raise HTTPException(404, "Item or location not found")
+
+        if not location.is_active:
+            raise HTTPException(400, "The selected location is inactive")
+
+        if batch.status in {
+            BatchStatus.IN_TRANSIT,
+            BatchStatus.DEPLETED,
+        }:
+            raise HTTPException(
+                400,
+                "This batch cannot be adjusted in its current status.",
+            )
+
+        # Prevent stale quantity values from overwriting newer stock data.
+        if payload.expected_quantity != batch.quantity_remaining:
+            raise HTTPException(
+                409,
+                detail={
+                    "message": "The batch quantity has changed. Refresh and try again.",
+                    "current_quantity": batch.quantity_remaining,
+                },
+            )
+
+        if payload.counted_quantity < 0:
+            raise HTTPException(422, "Counted quantity cannot be negative")
+
+        # Users with approval permission can approve their own adjustment.
+        if current_user.role.can_approve_adjustments:
+            approved_by_id = current_user.id
+
+        else:
+            # Staff must provide an authorized supervisor and their PIN.
+            if not payload.supervisor_id or not payload.supervisor_pin:
+                raise HTTPException(
+                    403,
+                    "Supervisor approval is required for this adjustment.",
+                )
+
+            approval = check_supervisor_pin(
+                SupervisorPinRequest(supervisor_id=payload.supervisor_id, pin=payload.supervisor_pin),
+                db,
+            )
+            approved_by_id = approval.supervisor_id
+
+        quantity_delta = (
+            payload.counted_quantity - payload.expected_quantity
+        )
+
+        adjustment = StockAdjustment(
+            item_id=payload.item_id,
+            batch_id=payload.batch_id,
+            location_id=payload.location_id,
+            adjustment_type=payload.adjustment_type,
+            reason_code=payload.reason_code.strip(),
+            expected_quantity=payload.expected_quantity,
+            counted_quantity=payload.counted_quantity,
+            quantity_delta=quantity_delta,
+            evidence_photo_url=payload.evidence_photo_url,
+            performed_by_id=current_user.id,
+            approved_by_id=approved_by_id,
+            notes=payload.notes,
+        )
+
+        # Apply the corrected physical stock quantity.
+        batch.quantity_remaining = payload.counted_quantity
+
+        if payload.counted_quantity == 0:
+            batch.status = BatchStatus.DEPLETED
+
+        db.add(adjustment)
+        db.commit()
+        db.refresh(adjustment)
+
+        return adjustment
+
+    except Exception:
+        db.rollback()
+        raise

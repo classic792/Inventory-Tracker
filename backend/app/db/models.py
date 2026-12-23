@@ -23,13 +23,6 @@ class Base(DeclarativeBase):
 
 # ENUMS
 
-class LocationType(str, enum.Enum):
-    STORAGE = "STORAGE"
-    SHOP_FLOOR = "SHOP_FLOOR"
-    IN_TRANSIT = "IN_TRANSIT"
-    QUARANTINE = "QUARANTINE"
-
-
 class PartyType(str, enum.Enum):
     SUPPLIER = "SUPPLIER"
     DONOR = "DONOR"
@@ -146,18 +139,14 @@ class Location(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
-    barcode: Mapped[str | None] = mapped_column(
-        String(100), unique=True, nullable=True
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.current_timestamp()
     )
-    zone: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    aisle: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    rack: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    shelf: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    location_type: Mapped[LocationType] = mapped_column(
-        Enum(LocationType), nullable=False, default=LocationType.STORAGE
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.current_timestamp(),
+        onupdate=func.current_timestamp(),
     )
-    pick_sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     batches: Mapped[list["Batch"]] = relationship(back_populates="location")
     adjustments: Mapped[list["StockAdjustment"]] = relationship(

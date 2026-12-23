@@ -1,8 +1,16 @@
-
 from datetime import date, datetime
 
 from app.db.models import BatchStatus
 from pydantic import BaseModel, ConfigDict
+
+
+class BatchLocationUpdate(BaseModel):
+    location_id: int
+
+
+class BatchLocationResponse(BaseModel):
+    batch_id: int
+    location_id: int
 
 
 class BatchResponse(BaseModel):
@@ -13,12 +21,17 @@ class BatchResponse(BaseModel):
     location_id: int
     supplier_id: int | None
     batch_number: str
+    date_photo_url: str | None
     manufacturing_date: date | None
     expiry_date: date
     quantity_received: int
     quantity_remaining: int
     status: BatchStatus
+    first_alert_sent: bool
+    second_alert_sent: bool
     received_at: datetime
+    base_uom: str
+    location: dict
 
 
 class InventoryRecord(BaseModel):
@@ -37,3 +50,8 @@ class InventoryRecord(BaseModel):
     quantity_remaining: int
     status: BatchStatus
     received_at: datetime
+
+
+class ExpiryCheckResponse(BaseModel):
+    as_of: date
+    marked_expired: int

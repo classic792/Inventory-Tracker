@@ -1,4 +1,3 @@
-
 from datetime import date
 from uuid import uuid4
 
@@ -7,24 +6,29 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.db.models import (
-    Batch,
-    BatchStatus,
-    Item,
-    Location,
-    StockTransaction,
-    StockTransactionItem,
-    Supplier,
-    TransactionStatus,
-    TransactionType,
+    Batch, BatchStatus, Item, Location, StockTransaction,
+    StockTransactionItem, Supplier, TransactionStatus,
+    TransactionType, User,
 )
 from app.routers.deps import get_current_user
 from app.routers.master_data import master_write
 from app.schemas.transaction import (
-    ReceiveStockRequest,
-    ReceiveStockResponse,
+    ReceiveStockRequest, ReceiveStockResponse,
+    TransactionCreate, TransactionResult,
 )
+from app.services.stock_engine import post_transaction
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
+
+
+@router.post("", status_code=201)
+def create_transaction(
+    payload: TransactionCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> TransactionResult:
+    with master_write(db):
+        return post_transaction(db, payload, user.id)
 
 
 @router.post("/receive", response_model=ReceiveStockResponse, status_code=201)
@@ -36,44 +40,27 @@ def receive_stock(
     if payload.expiry_date < date.today():
         raise HTTPException(422, "Expiry date cannot be in the past")
 
-    if (
-        payload.manufacturing_date is not None
-        and payload.manufacturing_date > payload.expiry_date
-    ):
-        raise HTTPException(
-            422, "Manufacturing date cannot be after expiry date"
-        )
+    if payload.manufacturing_date and payload.manufacturing_date > payload.expiry_date:
+        raise HTTPException(422, "Manufacturing date cannot be after expiry date")
 
     with master_write(db):
         item = db.get(Item, payload.item_id)
-
         if item is None or not item.is_active:
             raise HTTPException(404, "Active item not found")
 
         location = db.get(Location, payload.location_id)
-
         if location is None or not location.is_active:
             raise HTTPException(404, "Active location not found")
 
-        if payload.supplier_id is not None:
-            supplier = db.get(Supplier, payload.supplier_id)
-
-            if supplier is None:
-                raise HTTPException(404, "Supplier or donor not found")
+        if payload.supplier_id is not None and db.get(Supplier, payload.supplier_id) is None:
+            raise HTTPException(404, "Supplier or donor not found")
 
         scanned_uom = payload.scanned_uom.strip()
 
         if scanned_uom.casefold() == item.base_uom.casefold():
             base_quantity = payload.scanned_quantity
-
-        elif (
-            item.pack_uom
-            and scanned_uom.casefold() == item.pack_uom.casefold()
-        ):
-            base_quantity = (
-                payload.scanned_quantity * item.pack_conversion_factor
-            )
-
+        elif item.pack_uom and scanned_uom.casefold() == item.pack_uom.casefold():
+            base_quantity = payload.scanned_quantity * item.pack_conversion_factor
         else:
             raise HTTPException(
                 422,
@@ -92,7 +79,6 @@ def receive_stock(
             performed_by_id=current_user.id,
             notes=payload.notes,
         )
-
         db.add(transaction)
         db.flush()
 
@@ -107,11 +93,10 @@ def receive_stock(
             quantity_remaining=base_quantity,
             status=BatchStatus.AVAILABLE,
         )
-
         db.add(batch)
         db.flush()
 
-        transaction_item = StockTransactionItem(
+        db.add(StockTransactionItem(
             transaction_id=transaction.id,
             item_id=item.id,
             batch_id=batch.id,
@@ -119,9 +104,7 @@ def receive_stock(
             scanned_quantity=payload.scanned_quantity,
             base_quantity=base_quantity,
             unit_price=payload.unit_price,
-        )
-
-        db.add(transaction_item)
+        ))
 
         response = ReceiveStockResponse(
             message="Stock received successfully",

@@ -38,7 +38,7 @@ async def login(
     return TokenResponse(
         access_token=create_access_token(user.id),
         role_name=role.role_name,
-        can_approve_adjustments=role.can_approve_adjustments,
+         can_approve_adjustments=role.can_approve_adjustments,
         can_edit_master_data=role.can_edit_master_data,
     )
 
@@ -62,6 +62,10 @@ def verify_supervisor_pin(
     db: Session = Depends(get_db),
     _active_staff: User = Depends(get_current_user),
 ) -> SupervisorPinResponse:
+    return check_supervisor_pin(payload, db)
+
+
+def check_supervisor_pin(payload: SupervisorPinRequest, db: Session) -> SupervisorPinResponse:
     supervisor = (
         db.query(User).options(joinedload(User.role)).filter(User.id == payload.supervisor_id).first()
     )

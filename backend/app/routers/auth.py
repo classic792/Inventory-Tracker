@@ -62,6 +62,10 @@ def verify_supervisor_pin(
     db: Session = Depends(get_db),
     _active_staff: User = Depends(get_current_user),
 ) -> SupervisorPinResponse:
+    return check_supervisor_pin(payload, db)
+
+
+def check_supervisor_pin(payload: SupervisorPinRequest, db: Session) -> SupervisorPinResponse:
     supervisor = (
         db.query(User).options(joinedload(User.role)).filter(User.id == payload.supervisor_id).first()
     )

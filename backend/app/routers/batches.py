@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
 from app.db.models import Batch, BatchStatus, Location
+from app.routers.deps import require_master_data_editor
 from app.schemas.batch import BatchResponse, ExpiryCheckResponse
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
@@ -97,7 +98,7 @@ def fefo_batches(item_id: int, db: Session = Depends(get_db)) -> list[dict]:
     return [_batch_response(batch) for batch in batches]
 
 
-@router.post("/expire", response_model=ExpiryCheckResponse)
+@router.post("/expire", dependencies=[Depends(require_master_data_editor)], response_model=ExpiryCheckResponse)
 def expire_batches(db: Session = Depends(get_db)) -> dict:
     as_of = date.today()
     return {"as_of": as_of, "marked_expired": mark_expired_batches(db, as_of)}

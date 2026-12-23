@@ -1,7 +1,8 @@
-from app.routers import auth, categories, items, locations, suppliers, transaction, uploads, users
+from app.routers import adjustments, auth, batches, categories, dashboard, items, locations, suppliers, transaction, uploads, users
+from app.routers.deps import get_current_user
 from app.services.file_storage import PHOTO_DIR, PHOTO_PREFIX
 from fastapi.staticfiles import StaticFiles
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
@@ -19,6 +20,9 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(adjustments.router)
+app.include_router(batches.router, dependencies=[Depends(get_current_user)])
+app.include_router(dashboard.router)
 app.include_router(users.router)
 app.include_router(items.router)
 app.include_router(categories.router)

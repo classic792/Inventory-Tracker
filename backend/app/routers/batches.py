@@ -1,28 +1,17 @@
-<<<<<<< HEAD
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-
-from app.db.database import get_db
-from app.db.models import Batch, Location
-from app.routers.deps import require_admin
-from app.schemas.batch import BatchLocationResponse, BatchLocationUpdate
-=======
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
 from app.db.models import Batch, BatchStatus, Location
-from app.routers.deps import require_master_data_editor
-from app.schemas.batch import BatchResponse, ExpiryCheckResponse
->>>>>>> a8145807593cb2fed1d6f123f89a762877cd6b9e
+from app.routers.deps import require_admin, require_master_data_editor
+from app.schemas.batch import BatchLocationResponse, BatchLocationUpdate, BatchResponse, ExpiryCheckResponse
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
 
 
-<<<<<<< HEAD
 @router.put("/{batch_id}/location", response_model=BatchLocationResponse, dependencies=[Depends(require_admin)])
 def assign_batch_location(
     batch_id: int, payload: BatchLocationUpdate, db: Session = Depends(get_db)
@@ -38,7 +27,8 @@ def assign_batch_location(
     batch.location_id = location.id
     db.commit()
     return BatchLocationResponse(batch_id=batch_id, location_id=payload.location_id)
-=======
+
+
 def _batch_response(batch: Batch) -> dict:
     """Serialize batch quantities with the item's declared base unit."""
     return {
@@ -79,7 +69,7 @@ def mark_expired_batches(db: Session, as_of: date | None = None) -> int:
 
 
 def _batch_query():
-    return select(Batch).join(Batch.location).options(
+    return select(Batch).options(
         joinedload(Batch.item),
         joinedload(Batch.location),
     )
@@ -119,7 +109,7 @@ def fefo_batches(item_id: int, db: Session = Depends(get_db)) -> list[dict]:
             Batch.quantity_remaining > 0,
             Batch.expiry_date >= date.today(),
         )
-        .order_by(Batch.expiry_date, Location.pick_sequence, Batch.id)
+        .order_by(Batch.expiry_date, Batch.id)
     )
     batches = db.scalars(statement).all()
     return [_batch_response(batch) for batch in batches]
@@ -129,4 +119,3 @@ def fefo_batches(item_id: int, db: Session = Depends(get_db)) -> list[dict]:
 def expire_batches(db: Session = Depends(get_db)) -> dict:
     as_of = date.today()
     return {"as_of": as_of, "marked_expired": mark_expired_batches(db, as_of)}
->>>>>>> a8145807593cb2fed1d6f123f89a762877cd6b9e

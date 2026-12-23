@@ -72,9 +72,6 @@ def create_adjustment(
         if item is None or location is None:
             raise HTTPException(404, "Item or location not found")
 
-        if not location.is_active:
-            raise HTTPException(400, "The selected location is inactive")
-
         if batch.status in {
             BatchStatus.IN_TRANSIT,
             BatchStatus.DEPLETED,

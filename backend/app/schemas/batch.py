@@ -1,5 +1,7 @@
-<<<<<<< HEAD
-from pydantic import BaseModel
+from datetime import date, datetime
+
+from app.db.models import BatchStatus
+from pydantic import BaseModel, ConfigDict
 
 
 class BatchLocationUpdate(BaseModel):
@@ -9,19 +11,13 @@ class BatchLocationUpdate(BaseModel):
 class BatchLocationResponse(BaseModel):
     batch_id: int
     location_id: int
-=======
-from datetime import date, datetime
-
-from app.db.models import BatchStatus
-from pydantic import BaseModel, ConfigDict
 
 
-class BatchLocationResponse(BaseModel):
+class BatchLocationSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     name: str
-    pick_sequence: int
 
 
 class BatchResponse(BaseModel):
@@ -42,10 +38,9 @@ class BatchResponse(BaseModel):
     second_alert_sent: bool
     received_at: datetime
     base_uom: str
-    location: BatchLocationResponse
+    location: BatchLocationSummary
 
 
 class ExpiryCheckResponse(BaseModel):
     as_of: date
     marked_expired: int
->>>>>>> a8145807593cb2fed1d6f123f89a762877cd6b9e

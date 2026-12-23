@@ -27,7 +27,7 @@ class TransactionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     transaction_type: Kind
-    supplier_donor_id: PositiveInt | None = None
+    supplier_id: PositiveInt | None = None
     source_location_id: PositiveInt | None = None
     destination_location_id: PositiveInt | None = None
     device_id: str | None = Field(None, max_length=100)

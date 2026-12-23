@@ -22,12 +22,6 @@ class Base(DeclarativeBase):
 
 # ENUMS
 
-class PartyType(str, enum.Enum):
-    SUPPLIER = "SUPPLIER"
-    DONOR = "DONOR"
-    BOTH = "BOTH"
-
-
 class ABCClass(str, enum.Enum):
     A = "A"
     B = "B"
@@ -157,9 +151,6 @@ class Supplier(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    party_type: Mapped[PartyType] = mapped_column(
-        Enum(PartyType), nullable=False, default=PartyType.SUPPLIER
-    )
     contact_person: Mapped[str | None] = mapped_column(String(120), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     email: Mapped[str | None] = mapped_column(String(120), nullable=True)

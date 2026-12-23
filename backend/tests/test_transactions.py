@@ -65,6 +65,17 @@ class TransactionTests(ApiTestCase):
         self.assertEqual(self.upload(bytes(MAX_SIZE + 1), "image/png").status_code, 413)
         self.assertEqual(self.client.post("/api/transactions", json={}).status_code, 401)
 
+    def test_receive_from_supplier(self):
+        supplier_id = self.create("suppliers", name="Depot")["id"]
+        receipt = dict(destination_location_id=self.source)
+        retired = self.post("RECEIVING", self.lot, **receipt, supplier_donor_id=supplier_id)
+        self.assertEqual(retired.status_code, 422)
+        response = self.post("RECEIVING", self.lot, **receipt, supplier_id=supplier_id)
+        self.assertEqual(response.status_code, 201, response.text)
+        with self.sessions() as db:
+            self.assertEqual(db.query(StockTransaction).one().supplier_id, supplier_id)
+            self.assertEqual(db.query(Batch).one().supplier_id, supplier_id)
+
     def test_batch_listing_and_first_expiry_order(self):
         first = self.receive()["items"][0]["batch_id"]
         tied = self.receive(batch_number="LOT-B")["items"][0]["batch_id"]

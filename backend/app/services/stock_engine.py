@@ -128,14 +128,13 @@ def post_transaction(db: Session, payload: TransactionCreate, user_id: int) -> T
     locations = {payload.source_location_id, payload.destination_location_id} - {None}
     for key in sorted(locations):
         locked(db, Location, key)
-    if payload.supplier_donor_id:
-        locked(db, Supplier, payload.supplier_donor_id)
+    if payload.supplier_id is not None:
+        locked(db, Supplier, payload.supplier_id)
     # Lock parent items even when a matching destination batch does not yet exist.
     items = {key: locked(db, Item, key) for key in sorted({x.item_id for x in payload.items})}
     batches = {key: locked(db, Batch, key)
                for key in sorted({x.batch_id for x in payload.items if x.batch_id})}
-    tx = Tx(**payload.model_dump(exclude={"items", "supplier_donor_id"}),
-            supplier_id=payload.supplier_donor_id, performed_by_id=user_id,
+    tx = Tx(**payload.model_dump(exclude={"items"}), performed_by_id=user_id,
             reference_number=f"TX-{uuid4().hex}",
             status=Status.IN_TRANSIT if kind == Kind.TRANSFER_OUT else Status.COMPLETED)
     db.add(tx)

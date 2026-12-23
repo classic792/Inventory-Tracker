@@ -7,44 +7,44 @@ from app.routers.master_data import (
     get_record,
     master_write,
 )
-from app.schemas.supplier import PartyCreate, PartyResponse, PartyUpdate
+from app.schemas.supplier import SupplierCreate, SupplierResponse, SupplierUpdate
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/api/parties", tags=["parties"])
+router = APIRouter(prefix="/api/suppliers", tags=["suppliers"])
 editor = [Depends(require_master_data_editor)]
 
 
-@router.get("", response_model=list[PartyResponse])
-def list_parties(db: Session = Depends(get_db)) -> list[Supplier]:
+@router.get("", response_model=list[SupplierResponse])
+def list_suppliers(db: Session = Depends(get_db)) -> list[Supplier]:
     return db.query(Supplier).order_by(Supplier.name).all()
 
 
-@router.get("/{party_id}", response_model=PartyResponse)
-def get_party(party_id: int, db: Session = Depends(get_db)) -> Supplier:
-    return get_record(db, Supplier, party_id)
+@router.get("/{supplier_id}", response_model=SupplierResponse)
+def get_supplier(supplier_id: int, db: Session = Depends(get_db)) -> Supplier:
+    return get_record(db, Supplier, supplier_id)
 
 
-@router.post("", response_model=PartyResponse, status_code=201, dependencies=editor)
-def create_party(payload: PartyCreate, db: Session = Depends(get_db)) -> Supplier:
+@router.post("", response_model=SupplierResponse, status_code=201, dependencies=editor)
+def create_supplier(payload: SupplierCreate, db: Session = Depends(get_db)) -> Supplier:
     with master_write(db):
-        party = Supplier(**payload.model_dump())
-        db.add(party)
-    return party
+        supplier = Supplier(**payload.model_dump())
+        db.add(supplier)
+    return supplier
 
 
-@router.patch("/{party_id}", response_model=PartyResponse, dependencies=editor)
-def update_party(party_id: int, payload: PartyUpdate, db: Session = Depends(get_db)) -> Supplier:
+@router.patch("/{supplier_id}", response_model=SupplierResponse, dependencies=editor)
+def update_supplier(supplier_id: int, payload: SupplierUpdate, db: Session = Depends(get_db)) -> Supplier:
     with master_write(db):
-        party = get_record(db, Supplier, party_id, lock=True)
-        apply_changes(party, payload.model_dump(exclude_unset=True))
-    return party
+        supplier = get_record(db, Supplier, supplier_id, lock=True)
+        apply_changes(supplier, payload.model_dump(exclude_unset=True))
+    return supplier
 
 
-@router.delete("/{party_id}", status_code=204, dependencies=editor)
-def delete_party(party_id: int, db: Session = Depends(get_db)) -> None:
+@router.delete("/{supplier_id}", status_code=204, dependencies=editor)
+def delete_supplier(supplier_id: int, db: Session = Depends(get_db)) -> None:
     delete_unused(
-        db, Supplier, party_id,
+        db, Supplier, supplier_id,
         Batch.supplier_id,
         StockTransaction.supplier_id,
     )

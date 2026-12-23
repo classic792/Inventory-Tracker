@@ -1,9 +1,8 @@
 from collections.abc import Generator
 
+from app.core.config import get_database_url
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
-
-from app.core.config import get_database_url
 
 
 def _engine():

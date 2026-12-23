@@ -27,6 +27,12 @@ class PartyType(str, enum.Enum):
     DONOR = "DONOR"
     BOTH = "BOTH"
 
+
+class ABCClass(str, enum.Enum):
+    A = "A"
+    B = "B"
+    C = "C"
+
 class BatchStatus(str, enum.Enum):
     AVAILABLE = "AVAILABLE"
     QUARANTINED = "QUARANTINED"
@@ -165,6 +171,14 @@ class Supplier(Base):
     )
 
 
+class SkuSequence(Base):
+    __tablename__ = "sku_sequences"
+
+    prefix: Mapped[str] = mapped_column(String(3), primary_key=True)
+    # Manual SKUs can contain suffixes wider than a database integer.
+    last_number: Mapped[str] = mapped_column(String(79), nullable=False)
+
+
 class Item(Base):
     __tablename__ = "items"
 
@@ -182,6 +196,7 @@ class Item(Base):
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     base_uom: Mapped[str] = mapped_column(String(30), nullable=False)
     pack_uom: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    abc_class: Mapped[ABCClass | None] = mapped_column(Enum(ABCClass, name="abcclass"))
     pack_conversion_factor: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1
     )

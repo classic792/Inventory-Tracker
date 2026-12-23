@@ -65,6 +65,20 @@ class TransactionTests(ApiTestCase):
         self.assertEqual(self.upload(bytes(MAX_SIZE + 1), "image/png").status_code, 413)
         self.assertEqual(self.client.post("/api/transactions", json={}).status_code, 401)
 
+    def test_batch_listing_and_first_expiry_order(self):
+        first = self.receive()["items"][0]["batch_id"]
+        tied = self.receive(batch_number="LOT-B")["items"][0]["batch_id"]
+        earliest = self.receive(batch_number="LOT-C", expiry_date="2098-01-01")["items"][0]["batch_id"]
+        for path in ("/api/batches", f"/api/batches/fefo/{self.scan['item_id']}"):
+            with self.subTest(path=path):
+                response = self.client.get(path, headers=self.headers)
+                self.assertEqual(response.status_code, 200, response.text)
+                rows = response.json()
+                self.assertEqual([row["id"] for row in rows], [earliest, first, tied])
+                for row in rows:
+                    self.assertEqual(row["location"], {"id": self.source, "name": "Store"})
+                    self.assertEqual(row["base_uom"], "bottle")
+
     def test_invalid_receipt_rolls_back_stock_and_alert(self):
         for invalid in (dict(scanned_uom="unknown"), dict(scanned_quantity=0)):
             response = self.post("RECEIVING", self.lot | invalid, destination_location_id=self.source)

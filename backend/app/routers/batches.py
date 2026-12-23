@@ -1,3 +1,4 @@
+
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -40,7 +41,7 @@ def _batch_response(batch: Batch) -> dict:
 
 
 def _batch_query():
-    return select(Batch).join(Batch.location).options(
+    return select(Batch).options(
         joinedload(Batch.item),
         joinedload(Batch.location),
     )
@@ -70,12 +71,16 @@ def list_inventory(
 
     if item_id is not None:
         statement = statement.where(Batch.item_id == item_id)
+
     if location_id is not None:
         statement = statement.where(Batch.location_id == location_id)
+
     if status is not None:
         statement = statement.where(Batch.status == status)
+
     if expiry_from is not None:
         statement = statement.where(Batch.expiry_date >= expiry_from)
+
     if expiry_to is not None:
         statement = statement.where(Batch.expiry_date <= expiry_to)
 
@@ -116,16 +121,22 @@ def assign_batch_location(
     db: Session = Depends(get_db),
 ):
     batch = db.get(Batch, batch_id, with_for_update=True)
+
     if batch is None:
         raise HTTPException(status_code=404, detail="Batch not found")
 
     location = db.get(Location, payload.location_id, with_for_update=True)
+
     if location is None:
         raise HTTPException(status_code=404, detail="Location not found")
 
     batch.location_id = location.id
     db.commit()
-    return BatchLocationResponse(batch_id=batch_id, location_id=location.id)
+
+    return BatchLocationResponse(
+        batch_id=batch_id,
+        location_id=location.id,
+    )
 
 
 @router.get("/fefo/{item_id}", response_model=list[BatchResponse])
@@ -138,14 +149,17 @@ def fefo_batches(item_id: int, db: Session = Depends(get_db)):
             Batch.quantity_remaining > 0,
             Batch.expiry_date >= date.today(),
         )
-        .order_by(Batch.expiry_date, Location.pick_sequence, Batch.id)
+        .order_by(Batch.expiry_date, Batch.id)
     )
+
     batches = db.scalars(statement).unique().all()
+
     return [_batch_response(batch) for batch in batches]
 
 
 def mark_expired_batches(db: Session, as_of: date | None = None) -> int:
     expiry_date = as_of or date.today()
+
     result = db.execute(
         update(Batch)
         .where(
@@ -156,7 +170,9 @@ def mark_expired_batches(db: Session, as_of: date | None = None) -> int:
         .values(status=BatchStatus.EXPIRED)
         .execution_options(synchronize_session=False)
     )
+
     db.commit()
+
     return result.rowcount or 0
 
 
@@ -167,4 +183,8 @@ def mark_expired_batches(db: Session, as_of: date | None = None) -> int:
 )
 def expire_batches(db: Session = Depends(get_db)):
     as_of = date.today()
-    return {"as_of": as_of, "marked_expired": mark_expired_batches(db, as_of)}
+
+    return {
+        "as_of": as_of,
+        "marked_expired": mark_expired_batches(db, as_of),
+    }

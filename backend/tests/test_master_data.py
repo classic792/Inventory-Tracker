@@ -66,15 +66,17 @@ class ApiTestCase(unittest.TestCase):
     def start_api(self):
         Base.metadata.create_all(self.engine)
         with self.sessions.begin() as db:
-            for user_id, can_edit in [(1, True), (2, False)]:
-                role = Role(role_name=f"role{user_id}", can_edit_master_data=can_edit)
+            for user_id, role_name, can_edit in [(1, "editor", True), (2, "viewer", False), (3, "admin", True)]:
+                role = Role(role_name=role_name, can_edit_master_data=can_edit)
                 db.add(User(id=user_id, role=role, full_name="Tester",
                             email=f"{user_id}@example.org", password_hash="unused"))
         self.headers = {"Authorization": "Bearer " + create_access_token(1)}
+        self.admin_headers = {"Authorization": "Bearer " + create_access_token(3)}
         self.category = self.create("categories", name="Beverages")["id"]
 
     def create(self, resource, **values):
-        response = self.client.post(f"/api/{resource}", json=values, headers=self.headers)
+        headers = self.admin_headers if resource == "locations" else self.headers
+        response = self.client.post(f"/api/{resource}", json=values, headers=headers)
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
@@ -155,11 +157,9 @@ class MasterDataTests(ApiTestCase):
 
     def test_crud_and_permissions(self):
         self.start_api()
-        location = {"zone": "Z", "aisle": "A", "rack": "R", "shelf": "S",
-                    "location_type": "IN_TRANSIT", "pick_sequence": 7, "barcode": "L-001"}
         cases = [
             ("categories", {"name": "Dry goods"}, {"description": "Pantry"}),
-            ("locations", {"name": "Dock"}, location),
+            ("locations", {"name": "Dock"}, {"description": "Receiving area"}),
             ("parties", {"name": "Depot", "party_type": "SUPPLIER"}, {"party_type": "BOTH"}),
             ("items", {"name": "Water", "base_uom": "bottle", "category_id": self.category},
              {"abc_class": "C"}),
@@ -176,17 +176,22 @@ class MasterDataTests(ApiTestCase):
                     self.assertEqual(self.client.post(collection, json=payload, headers=headers).status_code, status)
                     self.assertEqual(self.client.patch(path, json=changes, headers=headers).status_code, status)
                     self.assertEqual(self.client.delete(path, headers=headers).status_code, status)
-                updated = self.client.patch(path, json=changes, headers=self.headers)
-                self.assertEqual(updated.json(), created | changes)
+                writer = self.admin_headers if resource == "locations" else self.headers
+                updated = self.client.patch(path, json=changes, headers=writer)
+                expected = created | changes
+                if resource == "locations":
+                    self.assertGreaterEqual(updated.json()["updated_at"], created["updated_at"])
+                    expected["updated_at"] = updated.json()["updated_at"]
+                self.assertEqual(updated.json(), expected)
                 self.assertEqual(self.client.get(path).json(), updated.json())
-                deleted = self.client.delete(path, headers=self.headers)
+                deleted = self.client.delete(path, headers=writer)
                 self.assertEqual((deleted.status_code, deleted.content), (204, b""))
                 self.assertEqual(self.client.get(path).status_code, 404)
-                self.assertEqual(self.client.delete(path, headers=self.headers).status_code, 404)
+                self.assertEqual(self.client.delete(path, headers=writer).status_code, 404)
 
     def test_linked_deletes_and_unique_conflicts(self):
         self.start_api()
-        location = self.create("locations", name="Dock", barcode="L1")
+        location = self.create("locations", name="Dock")
         donor = self.create("parties", name="Food bank", party_type="DONOR")
         item = self.item()
         with self.sessions.begin() as db:
@@ -195,14 +200,16 @@ class MasterDataTests(ApiTestCase):
                          quantity_received=5, quantity_remaining=5))
         for resource, record_id in [("categories", self.category), ("items", item["id"]),
                                     ("locations", location["id"]), ("parties", donor["id"])]:
-            self.assertEqual(self.client.delete(f"/api/{resource}/{record_id}", headers=self.headers).status_code, 409)
+            writer = self.admin_headers if resource == "locations" else self.headers
+            self.assertEqual(self.client.delete(f"/api/{resource}/{record_id}", headers=writer).status_code, 409)
         with self.sessions() as db:
             self.assertEqual(db.query(Batch).one().supplier_id, donor["id"])
         for resource, values in [("categories", {"name": "Beverages"}),
-                                 ("locations", {"name": "Other", "barcode": "L1"}),
+                                 ("locations", {"name": "Dock"}),
                                  ("items", {"category_id": self.category, "sku": item["sku"],
                                             "name": "Duplicate", "base_uom": "each"})]:
-            self.assertEqual(self.client.post(f"/api/{resource}", json=values, headers=self.headers).status_code, 409)
+            writer = self.admin_headers if resource == "locations" else self.headers
+            self.assertEqual(self.client.post(f"/api/{resource}", json=values, headers=writer).status_code, 409)
 
     def test_populated_migration(self):
         config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))

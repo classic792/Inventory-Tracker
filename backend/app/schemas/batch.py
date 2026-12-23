@@ -1,3 +1,4 @@
+
 from datetime import date, datetime
 
 from app.db.models import BatchStatus
@@ -11,6 +12,13 @@ class BatchLocationUpdate(BaseModel):
 class BatchLocationResponse(BaseModel):
     batch_id: int
     location_id: int
+
+
+class BatchLocationSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
 
 
 class BatchResponse(BaseModel):
@@ -31,7 +39,7 @@ class BatchResponse(BaseModel):
     second_alert_sent: bool
     received_at: datetime
     base_uom: str
-    location: dict
+    location: BatchLocationSummary
 
 
 class InventoryRecord(BaseModel):

@@ -32,6 +32,8 @@ class LocationTests(TestCase):
         self.enterContext(patch.dict(os.environ, DATABASE_URL=url, JWT_SECRET_KEY="location-tests-only-" * 2))
         self.config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
         command.upgrade(self.config, self.previous_revision)
+        # The item fixtures use ABC classification from the master-data branch.
+        command.upgrade(self.config, "c7e4105a2d36")
         self.engine = _engine()
         self.addCleanup(self.engine.dispose)
         with self.engine.begin() as conn:
@@ -100,6 +102,7 @@ class LocationTests(TestCase):
             for method, url, body in (
                 ("POST", locations, {"name": "Forbidden"}),
                 ("PATCH", f"{locations}/1", {"name": "Forbidden"}),
+                ("DELETE", f"{locations}/2", None),
                 ("PUT", assignment, {"location_id": 2}),
             ):
                 with self.subTest(method=method, expected=expected):

@@ -1,66 +1,26 @@
-
-import csv
-import io
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
 from app.db.models import (
-    Batch,
-    BatchStatus,
-    Item,
-    StockAdjustment,
-    StockTransaction,
-    StockTransactionItem,
-    TransactionStatus,
-    TransactionType,
-    User,
+    AdjustmentType, Batch, BatchStatus, Item, Notification, StockTransaction, TransactionType,
 )
 from app.routers.deps import get_current_user
+from app.services.forecasting import replenishment_rows, sellable_quantities
+from app.services.report_queries import adjustment_query, batch_query, movement_query
+from app.utils.exporters import XLSX_MEDIA_TYPE, download_report
 
-router = APIRouter(prefix="/api/reports", tags=["reports"])
-
-
-def date_filters(start_date, end_date):
-    if start_date and end_date and start_date > end_date:
-        raise HTTPException(400, "Start date cannot be after end date")
-
-    start = datetime.combine(start_date, time.min) if start_date else None
-    end = (
-        datetime.combine(end_date + timedelta(days=1), time.min)
-        if end_date
-        else None
-    )
-    return start, end
-
-
-def transaction_query(db, start_date=None, end_date=None):
-    query = db.query(StockTransaction).options(
-        joinedload(StockTransaction.items).joinedload(StockTransactionItem.item),
-        joinedload(StockTransaction.performed_by),
-        joinedload(StockTransaction.source_location),
-        joinedload(StockTransaction.destination_location),
-    )
-
-    start, end = date_filters(start_date, end_date)
-
-    if start:
-        query = query.filter(StockTransaction.created_at >= start)
-    if end:
-        query = query.filter(StockTransaction.created_at < end)
-
-    return query
+router = APIRouter(prefix="/api/reports", tags=["reports"], dependencies=[Depends(get_current_user)])
 
 
 @router.get("/dashboard")
 def reports_dashboard(
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
 ):
     today = date.today()
 
@@ -93,8 +53,13 @@ def reports_dashboard(
         Decimal("0"),
     )
 
+    batch_counts = dict.fromkeys((
+        BatchStatus.AVAILABLE, BatchStatus.QUARANTINED, BatchStatus.IN_TRANSIT, BatchStatus.EXPIRED,
+    ), 0)
     stock_by_status = {}
     for batch in batches:
+        if batch.status in batch_counts:
+            batch_counts[batch.status] += 1
         status_name = batch.status.value
         stock_by_status[status_name] = (
             stock_by_status.get(status_name, 0)
@@ -145,6 +110,14 @@ def reports_dashboard(
         elif batch.expiry_date <= today + timedelta(days=30):
             near_expiry.append(record)
 
+    sellable = sellable_quantities(db, today)
+    recent = db.execute(
+        select(StockTransaction.id, StockTransaction.reference_number, StockTransaction.transaction_type,
+               StockTransaction.status, StockTransaction.created_at, StockTransaction.source_location_id,
+               StockTransaction.destination_location_id, StockTransaction.performed_by_id)
+        .order_by(StockTransaction.created_at.desc(), StockTransaction.id.desc()).limit(10)
+    ).mappings().all()
+
     return {
         "generated_at": datetime.now(),
         "summary": {
@@ -156,9 +129,17 @@ def reports_dashboard(
             ),
             "stock_valuation": float(total_value),
             "low_stock_items": len(low_stock),
+            "items_below_reorder_point": sum(
+                sellable.get(item.id, 0) < item.reorder_point for item in active_items
+            ),
+            "unresolved_notifications": db.scalar(
+                select(func.count()).select_from(Notification).where(Notification.is_resolved.is_(False))
+            ),
             "expired_batches": len(expired),
             "near_expiry_batches": len(near_expiry),
         },
+        "batch_counts_by_status": batch_counts,
+        "recent_transactions": recent,
         "stock_by_status": stock_by_status,
         "low_stock": low_stock,
         "expired_stock": expired,
@@ -166,179 +147,84 @@ def reports_dashboard(
     }
 
 
+@router.get("/replenishment")
+def replenishment(db: Session = Depends(get_db)):
+    """Forecast demand across all locations using the last 30 calendar days, including today."""
+    return replenishment_rows(db, date.today())
+
+
 @router.get("/movements")
 def movement_report(
     start_date: date | None = None,
     end_date: date | None = None,
+    item_id: int | None = None,
+    location_id: int | None = None,
+    transaction_type: TransactionType | None = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
 ):
-    records = (
-        transaction_query(db, start_date, end_date)
-        .order_by(StockTransaction.created_at.desc())
-        .all()
-    )
-
-    results = []
-
-    for record in records:
-        for line in record.items:
-            reference = record.reference_number or ""
-
-            if reference.startswith("TRF-"):
-                movement = "TRANSFER"
-            elif reference.startswith("ISS-"):
-                movement = "STOCK ISSUE"
-            else:
-                movement = record.transaction_type.value
-
-            results.append({
-                "transaction_id": record.id,
-                "reference_number": reference,
-                "movement_type": movement,
-                "transaction_type": record.transaction_type.value,
-                "status": record.status.value,
-                "item_name": line.item.name,
-                "sku": line.item.sku,
-                "quantity": line.base_quantity,
-                "unit": line.item.base_uom,
-                "source_location": (
-                    record.source_location.name
-                    if record.source_location else None
-                ),
-                "destination_location": (
-                    record.destination_location.name
-                    if record.destination_location else None
-                ),
-                "performed_by": (
-                    record.performed_by.full_name
-                    if record.performed_by else None
-                ),
-                "created_at": record.created_at,
-            })
-
-    return results
+    statement = movement_query(start_date, end_date, item_id, location_id, transaction_type)
+    return db.execute(statement).mappings().all()
 
 
 @router.get("/adjustments")
 def adjustment_report(
     start_date: date | None = None,
     end_date: date | None = None,
+    item_id: int | None = None,
+    location_id: int | None = None,
+    adjustment_type: AdjustmentType | None = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
 ):
-    start, end = date_filters(start_date, end_date)
-
-    query = db.query(StockAdjustment).options(
-        joinedload(StockAdjustment.item),
-        joinedload(StockAdjustment.batch),
-        joinedload(StockAdjustment.location),
-        joinedload(StockAdjustment.performed_by),
-        joinedload(StockAdjustment.approved_by),
-    )
-
-    if start:
-        query = query.filter(StockAdjustment.created_at >= start)
-    if end:
-        query = query.filter(StockAdjustment.created_at < end)
-
-    records = query.order_by(StockAdjustment.created_at.desc()).all()
-
-    return [
-        {
-            "id": record.id,
-            "item_name": record.item.name,
-            "sku": record.item.sku,
-            "batch_number": record.batch.batch_number,
-            "location": record.location.name,
-            "adjustment_type": record.adjustment_type.value,
-            "reason_code": record.reason_code,
-            "expected_quantity": record.expected_quantity,
-            "counted_quantity": record.counted_quantity,
-            "quantity_delta": record.quantity_delta,
-            "performed_by": record.performed_by.full_name,
-            "approved_by": record.approved_by.full_name,
-            "notes": record.notes,
-            "created_at": record.created_at,
-        }
-        for record in records
-    ]
+    statement = adjustment_query(start_date, end_date, item_id, location_id, adjustment_type)
+    return db.execute(statement).mappings().all()
 
 
-@router.get("/export")
+@router.get("/export", response_class=Response, responses={200: {"content": {
+    "text/csv": {"schema": {"type": "string"}},
+    XLSX_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}},
+}}})
 def export_report(
-    report_type: str = Query(...),
+    report_type: Literal["expiry_status", "stock_valuation", "movements", "adjustments", "inventory"],
+    format: Literal["csv", "xlsx"] = "csv",
     start_date: date | None = None,
     end_date: date | None = None,
+    item_id: int | None = None,
+    location_id: int | None = None,
+    status: BatchStatus | None = None,
+    transaction_type: TransactionType | None = None,
+    adjustment_type: AdjustmentType | None = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
 ):
-    if report_type not in {"inventory", "movements", "adjustments"}:
-        raise HTTPException(
-            400,
-            "Report type must be inventory, movements, or adjustments",
-        )
+    """Inclusive dates select expiry dates for expiry status, receipt dates for valuation
+    and inventory, and activity dates for movements and adjustments.
+    """
+    if transaction_type is not None and report_type != "movements":
+        raise HTTPException(422, "transaction_type applies to movements")
+    if adjustment_type is not None and report_type != "adjustments":
+        raise HTTPException(422, "adjustment_type applies to adjustments")
+    if status is not None and report_type in {"movements", "adjustments"}:
+        raise HTTPException(422, "status applies to batch reports")
 
-    if report_type == "inventory":
-        batches = (
-            db.query(Batch)
-            .options(joinedload(Batch.item), joinedload(Batch.location))
-            .order_by(Batch.id)
-            .all()
-        )
-
-        rows = [
-            {
-                "batch_id": batch.id,
-                "batch_number": batch.batch_number,
-                "item_name": batch.item.name,
-                "sku": batch.item.sku,
-                "location": batch.location.name,
-                "quantity_received": batch.quantity_received,
-                "quantity_remaining": batch.quantity_remaining,
-                "unit": batch.item.base_uom,
-                "unit_cost": float(batch.item.unit_cost or 0),
-                "stock_value": float(
-                    Decimal(batch.quantity_remaining)
-                    * (batch.item.unit_cost or Decimal("0"))
-                ),
-                "status": batch.status.value,
-                "expiry_date": batch.expiry_date,
-            }
-            for batch in batches
-        ]
-
-    elif report_type == "movements":
-        rows = movement_report(
-            start_date=start_date,
-            end_date=end_date,
-            db=db,
-            _user=_user,
-        )
-
+    if report_type == "movements":
+        statement = movement_query(start_date, end_date, item_id, location_id, transaction_type)
+    elif report_type == "adjustments":
+        statement = adjustment_query(start_date, end_date, item_id, location_id, adjustment_type)
     else:
-        rows = adjustment_report(
-            start_date=start_date,
-            end_date=end_date,
-            db=db,
-            _user=_user,
-        )
+        statement = batch_query(report_type, start_date, end_date, item_id, location_id, status)
+    records = db.execute(statement).mappings()
+    columns = list(records.keys())
+    if report_type in {"inventory", "stock_valuation"}:
+        columns.insert(columns.index("unit_cost") + 1, "stock_value")
+    if report_type == "stock_valuation":
+        columns.insert(columns.index("selling_price") + 1, "selling_value")
 
-    output = io.StringIO()
-    if rows:
-        writer = csv.DictWriter(output, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
-    else:
-        writer = csv.writer(output)
-        writer.writerow(["No records found"])
+    def rows():
+        for record in records:
+            row = dict(record)
+            if "unit_cost" in row:
+                row["stock_value"] = row["quantity_remaining"] * row["unit_cost"]
+            if "selling_price" in row:
+                row["selling_value"] = row["quantity_remaining"] * row["selling_price"]
+            yield [row[column] for column in columns]
 
-    filename = f"stockflow_{report_type}_{date.today().isoformat()}.csv"
-
-    return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"'
-        },
-    )
+    return download_report(report_type, format, columns, rows())

@@ -10,15 +10,26 @@ from app.db.models import (
     StockTransactionItem, Supplier, TransactionStatus,
     TransactionType, User,
 )
-from app.routers.deps import get_current_user
-from app.routers.master_data import master_write
+from app.routers.deps import get_current_user, require_manager
+from app.routers.master_data import get_record, master_write
 from app.schemas.transaction import (
-    ReceiveStockRequest, ReceiveStockResponse,
+    OutlierDecision, OutlierReviewResult, ReceiveStockRequest, ReceiveStockResponse,
     TransactionCreate, TransactionResult,
 )
 from app.services.stock_engine import post_transaction
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
+
+
+@router.patch("/items/{id}/outlier", dependencies=[Depends(require_manager)])
+def review_outlier(id: int, payload: OutlierDecision,
+                   db: Session = Depends(get_db)) -> OutlierReviewResult:
+    with master_write(db):
+        line = get_record(db, StockTransactionItem, id, lock=True)
+        if not line.is_outlier_flagged or line.transaction.transaction_type != TransactionType.SALE:
+            raise HTTPException(409, "Only flagged sale lines can be reviewed")
+        line.outlier_confirmed_permanent = payload.outlier_confirmed_permanent
+        return OutlierReviewResult.model_validate(line, from_attributes=True)
 
 
 @router.post("", status_code=201)

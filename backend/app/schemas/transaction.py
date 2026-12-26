@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from pydantic import (
-    BaseModel, ConfigDict, Field, PositiveInt, model_validator
+    BaseModel, ConfigDict, Field, PositiveInt, StrictBool, model_validator
 )
 
 from app.db.models import TransactionStatus, TransactionType as Kind
@@ -87,6 +87,17 @@ class TransactionCreate(BaseModel):
                 raise ValueError("Photos are accepted on receipts and returns")
 
         return self
+
+
+class OutlierDecision(BaseModel):
+    outlier_confirmed_permanent: StrictBool
+
+
+class OutlierReviewResult(OutlierDecision):
+    id: int
+    transaction_id: int
+    item_id: int
+    is_outlier_flagged: bool
 
 
 class MovementResult(BaseModel):

@@ -1,0 +1,34 @@
+.register .items-toolbar { padding-top: 22px; flex-wrap: wrap; }
+.register .items-content-card > p { padding: 24px; text-align: center; }
+.register small { display: block; color: #66768e; margin-top: 4px; }
+.register button { cursor: pointer; }
+.register [role=alert] { color: #aa2534; }
+.lot-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 0 22px 18px; }
+.lot-tabs button, .date-photo {
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  color: #435775; background: #f0f4fa; border: none; border-radius: 8px;
+  padding: 10px 12px; font-size: 12px; font-weight: 600;
+}
+.lot-tabs b { opacity: .8; }
+.lot-tabs button:hover, .date-photo:hover { background: #deebff; }
+.lot-tabs button[aria-pressed=true] { background: #225bc7; color: white; }
+.date-photo, .lot.IN_TRANSIT { color: #2159ba; background: #eaf2ff; }
+.lot { display: inline-block; border-radius: 20px; padding: 5px 9px; font-size: 11px; font-weight: 700; background: #edf0f4; color: #49566a; }
+.lot.AVAILABLE { background: #dcf8eb; color: #096343; }
+.lot.QUARANTINED { background: #fff1ce; color: #874800; }
+.lot.EXPIRED { background: #ffe4e6; color: #ad1d35; }
+.register-dialog {
+  margin: auto; width: min(580px,94vw); max-height: 90vh; padding: 24px;
+  color: #17243a; background: white; border: none; border-radius: 18px; white-space: normal;
+}
+.register-dialog::backdrop { background: #10213caa; }
+.register-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.register-dialog h2 { font-size: 20px; margin: 0; }
+.register-dialog header button { background: transparent; border: 0; color: #556780; }
+.register-dialog form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); gap: 18px; margin-top: 22px; }
+.register-dialog label { font-size: 13px; font-weight: 600; }
+.register-dialog input { width: 100%; margin-top: 6px; padding: 11px; border: 1px solid #ccd7e5; border-radius: 8px; font-weight: 400; }
+.register-dialog form :is(button,p) { grid-column: 1/-1; }
+.register-dialog:has(.photo-frame) { width: fit-content; max-width: 94vw; }
+.photo-frame { overflow: auto; max-height: 67vh; }
+.photo-frame img { display: block; max-width: none; }

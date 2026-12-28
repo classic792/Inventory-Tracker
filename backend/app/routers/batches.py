@@ -41,7 +41,9 @@ def _batch_response(batch: Batch) -> dict:
 
 
 def _batch_query():
-    return select(Batch).options(
+    return select(Batch).join(Batch.location).order_by(
+        Batch.expiry_date, Location.pick_sequence.is_(None), Location.pick_sequence, Batch.id
+    ).options(
         joinedload(Batch.item),
         joinedload(Batch.location),
     )
@@ -84,19 +86,19 @@ def list_inventory(
     if expiry_to is not None:
         statement = statement.where(Batch.expiry_date <= expiry_to)
 
-    batches = db.scalars(
-        statement.order_by(Batch.expiry_date.asc(), Batch.id.desc())
-    ).unique().all()
+    batches = db.scalars(statement).unique().all()
 
     return [
         InventoryRecord(
             id=batch.id,
             item_id=batch.item_id,
             item_name=batch.item.name,
+            date_photo_url=batch.date_photo_url,
             sku=batch.item.sku,
             base_uom=batch.item.base_uom,
             location_id=batch.location_id,
             location_name=batch.location.name,
+            location=batch.location,
             supplier_id=batch.supplier_id,
             batch_number=batch.batch_number,
             manufacturing_date=batch.manufacturing_date,
@@ -149,7 +151,6 @@ def fefo_batches(item_id: int, db: Session = Depends(get_db)):
             Batch.quantity_remaining > 0,
             Batch.expiry_date >= date.today(),
         )
-        .order_by(Batch.expiry_date, Batch.id)
     )
 
     batches = db.scalars(statement).unique().all()

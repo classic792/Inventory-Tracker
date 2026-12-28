@@ -52,27 +52,16 @@ function Items() {
   const [editingItem, setEditingItem] = useState(null)
   const [form, setForm] = useState(emptyForm)
 
-  const loadData = async () => {
-    setLoading(true)
-    setError('')
-
-    try {
-      const [itemsResponse, categoriesResponse] = await Promise.all([
-        api.get('/api/items'),
-        api.get('/api/categories'),
-      ])
-
-      setItems(itemsResponse.data)
-      setCategories(categoriesResponse.data)
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Could not load items. Please check that the backend is running.'
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
+  const loadData = () => Promise.all([
+    api.get('/api/items'),
+    api.get('/api/categories'),
+  ]).then(([itemsResponse, categoriesResponse]) => {
+    setItems(itemsResponse.data)
+    setCategories(categoriesResponse.data)
+  }).catch(err => {
+    setError(err.response?.data?.detail ||
+      'Could not load items. Please check that the backend is running.')
+  }).finally(() => setLoading(false))
 
   useEffect(() => {
     loadData()
@@ -164,12 +153,12 @@ function Items() {
 
     const payload = {
       name: form.name.trim(),
-      sku: form.sku.trim() || null,
+      sku: form.sku?.trim() || null,
       category_id: Number(form.category_id),
       base_uom: form.base_uom.trim(),
-      barcode: form.barcode.trim() || null,
-      outer_pack_barcode: form.outer_pack_barcode.trim() || null,
-      pack_uom: form.pack_uom.trim() || null,
+      barcode: form.barcode?.trim() || null,
+      outer_pack_barcode: form.outer_pack_barcode?.trim() || null,
+      pack_uom: form.pack_uom?.trim() || null,
       abc_class: form.abc_class || null,
       pack_conversion_factor: Number(form.pack_conversion_factor),
       reorder_point: Number(form.reorder_point),
@@ -357,7 +346,7 @@ function Items() {
 
           <button
             className="items-refresh-btn"
-            onClick={loadData}
+            onClick={() => { setLoading(true); setError(''); loadData() }}
             disabled={loading}
             title="Refresh items"
           >
@@ -411,8 +400,12 @@ function Items() {
                 <th>ITEM DETAILS</th>
                 <th>SKU</th>
                 <th>CATEGORY</th>
-                <th>UNIT</th>
+                <th>ABC</th>
+                <th>BASE / PACK</th>
                 <th>REORDER POINT</th>
+                <th>EXPIRY ALERTS (DAYS)</th>
+                <th>UNIT COST</th>
+                <th>SELLING PRICE</th>
                 <th>STATUS</th>
                 <th>ACTIONS</th>
               </tr>
@@ -421,14 +414,14 @@ function Items() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="items-table-message">
+                  <td colSpan="11" className="items-table-message">
                     <RefreshCw className="items-spin" size={20} />
                     Loading items...
                   </td>
                 </tr>
               ) : filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="items-table-message">
+                  <td colSpan="11" className="items-table-message">
                     <Package size={25} />
                     <strong>No items found</strong>
                     <span>
@@ -456,8 +449,12 @@ function Items() {
                       <span className="items-sku">{item.sku}</span>
                     </td>
                     <td>{categoryName(item.category_id)}</td>
-                    <td>{item.base_uom}</td>
+                    <td>{item.abc_class || "—"}</td>
+                    <td>{item.base_uom}{item.pack_uom && <> / {item.pack_uom} (×{item.pack_conversion_factor})</>}</td>
                     <td>{item.reorder_point}</td>
+                    <td>{item.first_expiry_alert_days} / {item.second_expiry_alert_days}</td>
+                    <td>{item.unit_cost}</td>
+                    <td>{item.selling_price}</td>
                     <td>
                       <span
                         className={`items-status ${

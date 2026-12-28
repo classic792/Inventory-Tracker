@@ -50,6 +50,7 @@ class TransactionTests(ApiTestCase):
             urls.add(url)
         self.assertEqual(len(urls), 4)
         result = self.receive(date_photo_url=url, scanned_uom="box", expected_quantity=10)
+        self.assertEqual(self.client.get("/api/batches", headers=self.headers).json()[0]["date_photo_url"], url)
         self.assertEqual(result["status"], "FLAGGED_MISMATCH")
         self.assertEqual(result["items"][0]["base_quantity"], 12)
         self.assertEqual(self.receive()["status"], "COMPLETED")
@@ -87,6 +88,7 @@ class TransactionTests(ApiTestCase):
                 rows = response.json()
                 self.assertEqual([row["id"] for row in rows], [earliest, first, tied])
                 for row in rows:
+                    self.assertIsNone(row["date_photo_url"])
                     self.assertEqual(row["location"], {"id": self.source, "name": "Store"})
                     self.assertEqual(row["base_uom"], "bottle")
 

@@ -16,7 +16,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.security import create_access_token
 from app.db.database import _engine, get_db
-from app.db.models import Base, Batch, Category, Item, Location, Role, StockTransaction, User
+from app.db.models import Base, Batch, Category, Item, Role, StockTransaction, User
 from app.main import app
 
 
@@ -236,13 +236,14 @@ class MasterDataTests(ApiTestCase):
         received = datetime(2026, 1, 1)
         with self.sessions.begin() as db:
             item = Item(name="Tea", sku="TEA", base_uom="box", category=Category(name="Drinks"))
-            location = Location(name="Pantry")
+            # This revision predates the optional storage columns.
+            db.execute(text("INSERT INTO locations (id, name) VALUES (1, 'Pantry')"))
             user = User(full_name="Tester", email="user@example.org", role=Role(role_name="staff"),
                         password_hash="unused", created_at=received)
-            db.add(Batch(item=item, location=location, supplier_id=11, batch_number="T1",
+            db.add(Batch(item=item, location_id=1, supplier_id=11, batch_number="T1",
                          expiry_date=date(2030, 1, 1), received_at=received, quantity_received=3, quantity_remaining=3))
             db.add(StockTransaction(reference_number="R1", transaction_type="RECEIVING", supplier_id=12,
-                                    performed_by=user, destination_location=location, created_at=received))
+                                    performed_by=user, destination_location_id=1, created_at=received))
 
         command.upgrade(config, "head")
         suppliers = self.client.get("/api/suppliers").json()
@@ -255,7 +256,7 @@ class MasterDataTests(ApiTestCase):
         command.downgrade(config, "7d58bf921ca4")
         with self.engine.connect() as conn:
             restored = conn.execute(text("SELECT id, party_type FROM suppliers ORDER BY id")).all()
-            self.assertEqual(restored, [(key, "SUPPLIER") for key, _, _ in rows])
+            self.assertEqual(restored, [(key, classification) for key, _, classification in rows])
 
     def test_populated_migration(self):
         config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))

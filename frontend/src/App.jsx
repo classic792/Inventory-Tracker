@@ -1,4 +1,6 @@
 
+import Directory from './pages/Directory'
+import Batches from './pages/Batches'
 import Users from './pages/Users'
 import Transfers from './pages/Transfers'
 import Reports from './pages/Reports'
@@ -7,7 +9,7 @@ import Items from './pages/Items'
 import Adjustments from './pages/Adjustments'
 import Requests from './pages/Requests'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { AuthProvider, useAuth } from './context/AuthContext'
+import { useAuth } from './context/useAuth'
 import ProtectedRoute from './components/ProtectedRoute'
 import Sidebar from './components/Sidebar'
 import Login from './pages/Login'
@@ -55,6 +57,10 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+
+      <Route path="/locations" element={<ProtectedRoute><AppLayout><Directory key="locations" resource="locations" /></AppLayout></ProtectedRoute>} />
+      <Route path="/suppliers" element={<ProtectedRoute permission="can_edit_master_data"><AppLayout><Directory key="suppliers" resource="suppliers" /></AppLayout></ProtectedRoute>} />
+      <Route path="/batches" element={<ProtectedRoute><AppLayout><Batches /></AppLayout></ProtectedRoute>} />
 
       <Route
         path="/inventory"
@@ -120,9 +126,7 @@ function AppRoutes() {
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <AppRoutes />
     </BrowserRouter>
   )
 }

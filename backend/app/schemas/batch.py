@@ -45,11 +45,13 @@ class BatchResponse(BaseModel):
 class InventoryRecord(BaseModel):
     id: int
     item_id: int
+    date_photo_url: str | None
     item_name: str
     sku: str
     base_uom: str
     location_id: int
     location_name: str
+    location: BatchLocationSummary
     supplier_id: int | None
     batch_number: str
     manufacturing_date: date | None

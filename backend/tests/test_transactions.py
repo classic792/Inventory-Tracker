@@ -46,18 +46,39 @@ class TransactionTests(ApiTestCase):
             response = self.upload(data, "image/" + fmt.lower())
             self.assertEqual(response.status_code, 201, response.text)
             url = response.json()["photo_url"]
-            self.assertEqual(self.client.get(url).content, data)
+            self.assertEqual(self.client.get(url).status_code, 401)
+            photo = self.client.get(url, headers=self.headers)
+            self.assertEqual(photo.content, data)
+            self.assertIn("no-store", photo.headers["cache-control"])
             urls.add(url)
         self.assertEqual(len(urls), 4)
-        result = self.receive(date_photo_url=url, scanned_uom="box", expected_quantity=10)
+        result = self.receive(date_photo_url=url, scanned_uom="box", expected_quantity=10,
+                              manufacturing_date="2025-10-24")
+        self.assertEqual(self.client.get("/api/batches", headers=self.headers).json()[0]["date_photo_url"], url)
         self.assertEqual(result["status"], "FLAGGED_MISMATCH")
         self.assertEqual(result["items"][0]["base_quantity"], 12)
         self.assertEqual(self.receive()["status"], "COMPLETED")
         with self.sessions() as db:
             batch = db.query(Batch).one()
             self.assertEqual(batch.date_photo_url, url)
+            self.assertEqual(batch.manufacturing_date.isoformat(), "2025-10-24")
+            self.assertEqual(batch.expiry_date.isoformat(), self.lot["expiry_date"])
             self.assertEqual(batch.quantity_remaining, 13)
             self.assertEqual(db.query(Notification).one().alert_type, "DOCK_MISMATCH")
+
+    def test_receipt_date_review(self):
+        route = dict(destination_location_id=self.source)
+        self.receive()
+        self.receive(manufacturing_date="2024-04-03")
+        for date, status in [("2025-10-01", 409), ("2099-12-31", 422)]:
+            line = dict(self.lot, manufacturing_date=date)
+            self.assertEqual(self.post("RECEIVING", line, **route).status_code, status)
+        missing = dict(self.lot, date_photo_url="/uploads/batch-dates/" + "0" * 36 + ".jpg")
+        self.assertEqual(self.post("RECEIVING", missing, **route).status_code, 404)
+        with self.sessions() as db:
+            batch = db.query(Batch).one()
+            self.assertEqual(batch.manufacturing_date.isoformat(), "2024-04-03")
+            self.assertEqual(batch.quantity_remaining, 2)
 
     def test_invalid_uploads(self):
         for mime in ("application/pdf", "application/octet-stream", "image/jpeg"):
@@ -118,6 +139,15 @@ class TransactionTests(ApiTestCase):
         with self.sessions() as db:
             self.assertEqual({b.status: b.quantity_remaining for b in db.query(Batch)},
                              {"AVAILABLE": 1, "QUARANTINED": 1})
+
+    def test_dedicated_dispatch_requires_transfer_confirmation(self):
+        batch = self.receive(scanned_quantity=8)["items"][0]["batch_id"]
+        dispatch = self.create("transfers", batch_id=batch, quantity=2, destination_location_id=self.dest)
+        transfer = self.client.get("/api/transfers", headers=self.headers).json()[0]
+        self.assertEqual(transfer["id"], dispatch["transfer_id"])
+        result = self.post("TRANSFER_IN", dict(self.scan, batch_id=transfer["batch_id"]),
+                           source_location_id=self.source, destination_location_id=self.dest)
+        self.assertEqual(result.status_code, 409)
 
     def test_transfer(self):
         route = dict(source_location_id=self.source, destination_location_id=self.dest)

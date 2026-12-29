@@ -244,7 +244,7 @@ class MasterDataTests(ApiTestCase):
             db.add(StockTransaction(reference_number="R1", transaction_type="RECEIVING", supplier_id=12,
                                     performed_by=user, destination_location=location, created_at=received))
 
-        command.upgrade(config, "head")
+        command.upgrade(config, "heads")
         suppliers = self.client.get("/api/suppliers").json()
         expected = [dict(id=key, name=name, contact_person="Alex", phone="123",
                          email="orders@example.org", address="Main St") for key, name, _ in rows]
@@ -268,7 +268,7 @@ class MasterDataTests(ApiTestCase):
                     first_expiry_alert_days, second_expiry_alert_days, is_active)
                 VALUES (1, :sku, 'Legacy', 'each', 1, 0, 1, 0, 0, 0, 30, 14, 1)
             """), [{"sku": "BEV-0007"}, {"sku": "legacy-code"}])
-        command.upgrade(config, "head")
+        command.upgrade(config, "heads")
         collection = self.client.get("/api/items").json()
         self.assertEqual({item["sku"] for item in collection}, {"BEV-0007", "legacy-code"})
         self.assertTrue(all(item["abc_class"] is None for item in collection))
@@ -276,4 +276,4 @@ class MasterDataTests(ApiTestCase):
             self.assertEqual(db.execute(text("SELECT prefix, last_number FROM sku_sequences")).one(),
                              ("BEV", "7"))
         command.downgrade(config, "b2c233850af7")
-        command.upgrade(config, "head")
+        command.upgrade(config, "heads")

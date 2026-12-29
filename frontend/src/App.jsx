@@ -7,7 +7,9 @@ import Items from './pages/Items'
 import Adjustments from './pages/Adjustments'
 import Requests from './pages/Requests'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { AuthProvider, useAuth } from './context/AuthContext'
+import { useAuth } from './context/useAuth'
+import Notifications from './pages/Notifications'
+import Movements from './pages/Movements'
 import ProtectedRoute from './components/ProtectedRoute'
 import Sidebar from './components/Sidebar'
 import Login from './pages/Login'
@@ -56,6 +58,8 @@ function AppRoutes() {
         }
       />
 
+      <Route path="/notifications" element={<ProtectedRoute><AppLayout><Notifications /></AppLayout></ProtectedRoute>} />
+      <Route path="/movements" element={<ProtectedRoute><AppLayout><Movements /></AppLayout></ProtectedRoute>} />
       <Route
         path="/inventory"
         element={
@@ -120,9 +124,7 @@ function AppRoutes() {
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <AppRoutes />
     </BrowserRouter>
   )
 }

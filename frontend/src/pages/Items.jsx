@@ -52,30 +52,27 @@ function Items() {
   const [editingItem, setEditingItem] = useState(null)
   const [form, setForm] = useState(emptyForm)
 
-  const loadData = async () => {
+  const fetchRecords = () => Promise.all([
+    api.get('/api/items'),
+    api.get('/api/categories'),
+  ]).then(([itemsResponse, categoriesResponse]) => {
+    setItems(itemsResponse.data)
+    setCategories(categoriesResponse.data)
+  }).catch(err => {
+    setError(
+      err.response?.data?.detail ||
+      'Could not load items. Please check that the backend is running.'
+    )
+  }).finally(() => setLoading(false))
+
+  const loadData = () => {
     setLoading(true)
     setError('')
-
-    try {
-      const [itemsResponse, categoriesResponse] = await Promise.all([
-        api.get('/api/items'),
-        api.get('/api/categories'),
-      ])
-
-      setItems(itemsResponse.data)
-      setCategories(categoriesResponse.data)
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Could not load items. Please check that the backend is running.'
-      )
-    } finally {
-      setLoading(false)
-    }
+    return fetchRecords()
   }
 
   useEffect(() => {
-    loadData()
+    fetchRecords()
   }, [])
 
   const categoryName = (categoryId) => {

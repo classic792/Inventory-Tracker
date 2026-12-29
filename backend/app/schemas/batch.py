@@ -49,7 +49,10 @@ class InventoryRecord(BaseModel):
     sku: str
     base_uom: str
     location_id: int
+    transfer_destination_id: int | None
     location_name: str
+    location: BatchLocationSummary
+    date_photo_url: str | None
     supplier_id: int | None
     batch_number: str
     manufacturing_date: date | None

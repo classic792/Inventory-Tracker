@@ -10,25 +10,23 @@ function Inventory() {
   const [locationFilter, setLocationFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
 
-  const loadInventory = async () => {
-    try {
-      setLoading(true)
-      setError('')
+  const fetchRecords = () => api.get('/api/batches').then((response) => {
+    setBatches(Array.isArray(response.data) ? response.data : [])
+  }).catch(err => {
+    setError(
+      err.response?.data?.detail ||
+      'Unable to load inventory. Please check your backend connection.'
+    )
+  }).finally(() => setLoading(false))
 
-      const response = await api.get('/api/batches')
-      setBatches(Array.isArray(response.data) ? response.data : [])
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Unable to load inventory. Please check your backend connection.'
-      )
-    } finally {
-      setLoading(false)
-    }
+  const loadInventory = () => {
+    setLoading(true)
+    setError('')
+    return fetchRecords()
   }
 
   useEffect(() => {
-    loadInventory()
+    fetchRecords()
   }, [])
 
   const getStockStatus = (batch) => {

@@ -18,28 +18,18 @@ function Transfers() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  const loadData = async () => {
+  const loadData = () => Promise.all([
+    api.get('/api/transfers'),
+    api.get('/api/batches'),
+    api.get('/api/locations'),
+  ]).then(([transferRes, batchRes, locationRes]) => {
     setError('')
-
-    try {
-      const [transferRes, batchRes, locationRes] = await Promise.all([
-        api.get('/api/transfers'),
-        api.get('/api/batches'),
-        api.get('/api/locations')
-      ])
-
-      setTransfers(transferRes.data || [])
-      setBatches(batchRes.data || [])
-      setLocations(locationRes.data || [])
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Unable to load transfer records.'
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
+    setTransfers(transferRes.data || [])
+    setBatches(batchRes.data || [])
+    setLocations(locationRes.data || [])
+  }).catch(err => {
+    setError(err.response?.data?.detail || 'Unable to load transfer records.')
+  }).finally(() => setLoading(false))
 
   useEffect(() => {
     loadData()

@@ -14,8 +14,8 @@ class StockAdjustmentCreate(BaseModel):
     adjustment_type: AdjustmentType
     reason_code: str = Field(min_length=1, max_length=80)
 
-    expected_quantity: int = Field(ge=0)
-    counted_quantity: int = Field(ge=0)
+    expected_quantity: int | None = Field(default=None, ge=0)
+    counted_quantity: int = Field(ge=0, le=2147483647, strict=True)
 
     evidence_photo_url: str | None = Field(default=None, max_length=500)
     notes: str | None = None

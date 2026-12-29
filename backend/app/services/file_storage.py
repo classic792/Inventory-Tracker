@@ -1,3 +1,4 @@
+import re
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -13,13 +14,23 @@ FORMATS = {"image/jpeg": ("JPEG", "jpg"), "image/png": ("PNG", "png"),
            "image/webp": ("WEBP", "webp")}
 
 
+def photo_path(name: str) -> Path:
+    path = PHOTO_DIR / name
+    if (not re.fullmatch(r"[a-f0-9-]{36}\.(jpg|png|webp)", name)
+            or path.is_symlink() or not path.is_file()):
+        raise HTTPException(404, "Batch photo not found")
+    return path
+
+
 def validate_image(data: bytes, format_name: str) -> None:
     try:
         with Image.open(BytesIO(data), formats=[format_name]) as image:
+            if image.width * image.height > 25_000_000:
+                raise HTTPException(413, "Maximum image resolution is 25 megapixels")
             image.verify()
         with Image.open(BytesIO(data), formats=[format_name]) as image:
             image.load()
-    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
         raise HTTPException(400, "Invalid image content") from exc
 
 

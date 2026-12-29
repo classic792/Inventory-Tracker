@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../context/useAuth'
 import api from '../services/api'
 import SupervisorPinModal from '../components/SupervisorPinModal'
 import './Adjustments.css'
@@ -7,7 +8,7 @@ function Adjustments() {
   const [batches, setBatches] = useState([])
   const [history, setHistory] = useState([])
   const [batchId, setBatchId] = useState('')
-  const [type, setType] = useState('DAMAGED')
+  const [type, setType] = useState('BLIND_CYCLE_COUNT')
   const [reason, setReason] = useState('')
   const [counted, setCounted] = useState('')
   const [notes, setNotes] = useState('')
@@ -16,20 +17,15 @@ function Adjustments() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
+  const { can_approve_adjustments } = useAuth()
+  const blind = type === 'BLIND_CYCLE_COUNT'
   const selectedBatch = batches.find(b => String(b.id) === String(batchId))
 
-  const loadData = async () => {
-    try {
-      const [batchResponse, historyResponse] = await Promise.all([
-        api.get('/api/batches'),
-        api.get('/api/adjustments')
-      ])
-      setBatches(batchResponse.data || [])
-      setHistory(historyResponse.data || [])
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Unable to load adjustment data.')
-    }
-  }
+  const loadData = () => Promise.all([api.get('/api/batches'), api.get('/api/adjustments')])
+    .then(([stock, records]) => {
+      setBatches(stock.data)
+      setHistory(records.data)
+    }).catch(() => setError('Unable to load adjustment data.'))
 
   useEffect(() => {
     loadData()
@@ -42,6 +38,9 @@ function Adjustments() {
 
     try {
       const response = await api.post('/api/adjustments', {
+        item_id: selectedBatch.item_id,
+        location_id: selectedBatch.location_id,
+        expected_quantity: selectedBatch.quantity_remaining,
         batch_id: Number(batchId),
         adjustment_type: type,
         reason_code: reason.trim(),
@@ -51,16 +50,16 @@ function Adjustments() {
         notes: notes.trim() || null
       })
 
-      setMessage(
-        `${response.data.message}. Stock changed by ${response.data.quantity_delta}.`
-      )
+      const { expected_quantity, counted_quantity, quantity_delta } = response.data
+      setMessage(['Saved. Expected', expected_quantity, '· Counted', counted_quantity, '· Variance', quantity_delta].join(' '))
       setBatchId('')
       setCounted('')
       setReason('')
       setNotes('')
       await loadData()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Adjustment could not be saved.')
+      const detail = err.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : detail?.message || 'Check your entries and try again.')
     } finally {
       setSaving(false)
     }
@@ -101,33 +100,35 @@ function Adjustments() {
             e.preventDefault()
             setError('')
             setMessage('')
-            setShowPin(true)
+            if (can_approve_adjustments) submitAdjustment()
+            else setShowPin(true)
           }}>
             <label>Select Inventory Batch</label>
             <select
               value={batchId}
               onChange={e => {
+                setMessage('')
                 setBatchId(e.target.value)
                 setCounted('')
               }}
               required
             >
               <option value="">Choose a batch</option>
-              {batches.map(batch => (
+              {batches.filter(b => !['IN_TRANSIT','DEPLETED'].includes(b.status)).map(batch => (
                 <option key={batch.id} value={batch.id}>
-                  {batch.item_name} — {batch.batch_number}
+                  {batch.item_name} — {batch.batch_number} · {batch.location_name} · #{batch.id}
                 </option>
               ))}
             </select>
 
             {selectedBatch && (
               <div className="adjustment-stock-info">
-                <div>
+                {!blind && <div>
                   <span>Current stock</span>
                   <strong>
                     {selectedBatch.quantity_remaining} {selectedBatch.base_uom}
                   </strong>
-                </div>
+                </div>}
                 <div>
                   <span>Location</span>
                   <strong>{selectedBatch.location_name}</strong>
@@ -136,7 +137,7 @@ function Adjustments() {
             )}
 
             <label>Adjustment Type</label>
-            <select value={type} onChange={e => setType(e.target.value)}>
+            <select value={type} onChange={e => { setType(e.target.value); setBatchId(""); setCounted(""); setMessage("") }}>
               <option value="DAMAGED">Damaged Stock</option>
               <option value="EXPIRED_WRITE_OFF">Expired Write-off</option>
               <option value="BLIND_CYCLE_COUNT">Blind Cycle Count</option>
@@ -155,7 +156,7 @@ function Adjustments() {
             <label>Physically Counted Quantity</label>
             <input
               type="number"
-              min="0"
+              min="0" max="2147483647"
               value={counted}
               onChange={e => setCounted(e.target.value)}
               placeholder="Enter actual quantity"
@@ -175,12 +176,12 @@ function Adjustments() {
               type="submit"
               disabled={!selectedBatch || counted === '' || !reason.trim() || saving}
             >
-              {saving ? 'Saving...' : 'Continue to Supervisor Approval'}
+              {saving ? 'Saving...' : can_approve_adjustments ? 'Save adjustment' : 'Continue to Supervisor Approval'}
             </button>
           </form>
         </section>
 
-        <section className="adjustment-history-card">
+        {(!blind || !batchId) && <section className="adjustment-history-card">
           <div className="adjustment-history-heading">
             <div>
               <h2>Adjustment History</h2>
@@ -195,22 +196,22 @@ function Adjustments() {
             ) : history.map(record => (
               <div className="adjustment-history-item" key={record.id}>
                 <div className="adjustment-history-top">
-                  <strong>{record.item_name}</strong>
+                  <strong>{batches.find(b => b.id === record.batch_id)?.item_name || 'Item #' + record.item_id}</strong>
                   <span className={record.quantity_delta < 0 ? 'delta-negative' : 'delta-positive'}>
                     {record.quantity_delta > 0 ? '+' : ''}{record.quantity_delta}
                   </span>
                 </div>
-                <p>{record.batch_number} · {record.adjustment_type.replaceAll('_', ' ')}</p>
+                <p>{batches.find(b => b.id === record.batch_id)?.batch_number || 'Batch #' + record.batch_id} · {record.adjustment_type.replaceAll('_', ' ')}</p>
                 <p>{record.reason_code}</p>
                 <div className="adjustment-history-meta">
                   <span>Counted: {record.counted_quantity}</span>
-                  <span>Approved by: {record.approved_by}</span>
+                  <span>Approved by: #{record.approved_by_id}</span>
                 </div>
                 <small>{formatDate(record.created_at)}</small>
               </div>
             ))}
           </div>
-        </section>
+        </section>}
       </div>
 
       {showPin && (

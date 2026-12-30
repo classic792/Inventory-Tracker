@@ -1,0 +1,61 @@
+"""Store only a location's name, description, and timestamps.
+
+Downgrade restores the previous schema. Recover retired column values from
+a pre-upgrade backup. Descriptions and timestamps are discarded on downgrade.
+"""
+
+from alembic import op
+import sqlalchemy as sa
+
+revision = "7d58bf921ca4"
+down_revision = "3f7b1c48d902"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    if op.get_context().dialect.name == "mysql":
+        # One ALTER gives existing rows the same time for both new columns.
+        op.execute("""
+            ALTER TABLE locations
+                ADD COLUMN description TEXT NULL,
+                ADD COLUMN created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                DROP COLUMN barcode, DROP COLUMN zone, DROP COLUMN aisle, DROP COLUMN rack,
+                DROP COLUMN shelf, DROP COLUMN location_type, DROP COLUMN pick_sequence, DROP COLUMN is_active
+        """)
+        return
+
+    with op.batch_alter_table("locations") as batch:
+        batch.add_column(sa.Column("description", sa.Text(), nullable=True))
+        for name in ("created_at", "updated_at"):
+            batch.add_column(sa.Column(name, sa.DateTime(), nullable=False, server_default=sa.func.current_timestamp()))
+        for name in ("barcode", "zone", "aisle", "rack", "shelf", "location_type", "pick_sequence", "is_active"):
+            batch.drop_column(name)
+
+    if op.get_context().dialect.name == "sqlite":
+        op.execute("""
+            CREATE TRIGGER locations_updated_at AFTER UPDATE OF name, description ON locations
+            WHEN OLD.name IS NOT NEW.name OR OLD.description IS NOT NEW.description
+            BEGIN
+                UPDATE locations SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
+            END
+        """)
+
+
+def downgrade() -> None:
+    with op.batch_alter_table("locations") as batch:
+        batch.add_column(sa.Column("barcode", sa.String(100), nullable=True))
+        batch.create_unique_constraint("uq_locations_barcode", ["barcode"])
+        for name in ("zone", "aisle", "rack", "shelf"):
+            batch.add_column(sa.Column(name, sa.String(50), nullable=True))
+        batch.add_column(sa.Column("location_type", sa.String(100), nullable=True))
+        batch.add_column(sa.Column("pick_sequence", sa.Integer(), nullable=False, server_default=sa.text("0")))
+        batch.add_column(sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()))
+        for name in ("description", "created_at", "updated_at"):
+            batch.drop_column(name)
+
+    # The previous schema supplied these defaults in the application only.
+    with op.batch_alter_table("locations") as batch:
+        batch.alter_column("pick_sequence", existing_type=sa.Integer(), existing_nullable=False, server_default=None)
+        batch.alter_column("is_active", existing_type=sa.Boolean(), existing_nullable=False, server_default=None)

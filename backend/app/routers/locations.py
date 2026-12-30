@@ -1,6 +1,6 @@
 from app.db.database import get_db
 from app.db.models import Batch, Location, StockAdjustment, StockTransaction
-from app.routers.deps import require_master_data_editor
+from app.routers.deps import require_admin
 from app.routers.master_data import (
     apply_changes,
     delete_unused,
@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
-editor = [Depends(require_master_data_editor)]
+admin = [Depends(require_admin)]
 
 
 @router.get("", response_model=list[LocationResponse])
@@ -25,7 +25,7 @@ def get_location(location_id: int, db: Session = Depends(get_db)) -> Location:
     return get_record(db, Location, location_id)
 
 
-@router.post("", response_model=LocationResponse, status_code=201, dependencies=editor)
+@router.post("", response_model=LocationResponse, status_code=201, dependencies=admin)
 def create_location(payload: LocationCreate, db: Session = Depends(get_db)) -> Location:
     with master_write(db):
         location = Location(**payload.model_dump())
@@ -33,7 +33,7 @@ def create_location(payload: LocationCreate, db: Session = Depends(get_db)) -> L
     return location
 
 
-@router.patch("/{location_id}", response_model=LocationResponse, dependencies=editor)
+@router.patch("/{location_id}", response_model=LocationResponse, dependencies=admin)
 def update_location(location_id: int, payload: LocationUpdate, db: Session = Depends(get_db)) -> Location:
     with master_write(db):
         location = get_record(db, Location, location_id, lock=True)
@@ -41,7 +41,7 @@ def update_location(location_id: int, payload: LocationUpdate, db: Session = Dep
     return location
 
 
-@router.delete("/{location_id}", status_code=204, dependencies=editor)
+@router.delete("/{location_id}", status_code=204, dependencies=admin)
 def delete_location(location_id: int, db: Session = Depends(get_db)) -> None:
     delete_unused(
         db, Location, location_id,

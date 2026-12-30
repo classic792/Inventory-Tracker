@@ -38,6 +38,21 @@ def list_users(db: Session = Depends(get_db)) -> list[UserResponse]:
     users = db.query(User).options(joinedload(User.role)).order_by(User.id).all()
     return [serialize_user(user) for user in users]
 
+@router.get("/roles", dependencies=[Depends(require_admin)])
+def list_roles(db: Session = Depends(get_db)):
+    roles = db.query(Role).order_by(Role.id).all()
+
+    return [
+        {
+            "id": role.id,
+            "role_name": role.role_name,
+            "description": role.description,
+            "can_approve_adjustments": role.can_approve_adjustments,
+            "can_edit_master_data": role.can_edit_master_data,
+        }
+        for role in roles
+    ]
+
 
 @router.patch("/{user_id}", response_model=UserResponse, dependencies=[Depends(require_admin)])
 def update_user(user_id: int, payload: UserUpdate, db: Session = Depends(get_db)) -> UserResponse:

@@ -1,6 +1,26 @@
-from app.routers import auth, categories, items, locations, suppliers, users
-from fastapi import FastAPI
+
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.routers import (
+    auth,
+    adjustments,
+    batches,
+    categories,
+    dashboard,
+    items,
+    locations,
+    notifications,
+    requests,
+    reports,
+    suppliers,
+    transaction,
+    transfers,
+    uploads,
+    users,
+)
+from app.routers.deps import get_current_user
+from app.services.file_storage import PHOTO_DIR
 
 app = FastAPI(
     title="Inventory Tracker API",
@@ -17,11 +37,23 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(adjustments.router)
+app.include_router(batches.router, dependencies=[Depends(get_current_user)])
+app.include_router(dashboard.router)
 app.include_router(users.router)
 app.include_router(items.router)
 app.include_router(categories.router)
 app.include_router(locations.router)
+app.include_router(notifications.router)
 app.include_router(suppliers.router)
+app.include_router(transaction.router)
+app.include_router(uploads.router)
+app.include_router(requests.router)
+app.include_router(reports.router)
+app.include_router(transfers.router)
+
+PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+app.include_router(uploads.photos)
 
 
 @app.get("/")

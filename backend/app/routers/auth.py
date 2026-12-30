@@ -1,7 +1,7 @@
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.database import get_db
 from app.db.models import User
-from app.routers.deps import get_current_user
+from app.routers.deps import get_current_user, is_manager_role
 from app.schemas.auth import (
     LoginRequest,
     SupervisorPinRequest,
@@ -38,7 +38,7 @@ async def login(
     return TokenResponse(
         access_token=create_access_token(user.id),
         role_name=role.role_name,
-        can_approve_adjustments=role.can_approve_adjustments,
+         can_approve_adjustments=role.can_approve_adjustments,
         can_edit_master_data=role.can_edit_master_data,
     )
 
@@ -62,12 +62,16 @@ def verify_supervisor_pin(
     db: Session = Depends(get_db),
     _active_staff: User = Depends(get_current_user),
 ) -> SupervisorPinResponse:
+    return check_supervisor_pin(payload, db)
+
+
+def check_supervisor_pin(payload: SupervisorPinRequest, db: Session) -> SupervisorPinResponse:
     supervisor = (
         db.query(User).options(joinedload(User.role)).filter(User.id == payload.supervisor_id).first()
     )
-    role_name = supervisor.role.role_name.casefold() if supervisor else ""
-    is_manager_role = role_name in {"admin", "manager", "supervisor"} or "manager" in role_name
-    if supervisor is None or not supervisor.is_active or not is_manager_role or not supervisor.role.can_approve_adjustments:
+    if (supervisor is None or not supervisor.is_active
+            or not is_manager_role(supervisor.role.role_name)
+            or not supervisor.role.can_approve_adjustments):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Supervisor is inactive or not authorized")
     if not supervisor.supervisor_pin_hash or not verify_password(payload.pin, supervisor.supervisor_pin_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid supervisor PIN")

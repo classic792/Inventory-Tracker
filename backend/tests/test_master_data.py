@@ -1,7 +1,7 @@
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -16,11 +16,11 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.security import create_access_token
 from app.db.database import _engine, get_db
-from app.db.models import Base, Batch, Role, User
+from app.db.models import Base, Batch, Category, Item, Location, Role, StockTransaction, User
 from app.main import app
 
 
-class MasterDataTests(unittest.TestCase):
+class ApiTestCase(unittest.TestCase):
     def isolated_database_url(self):
         # Opt-in MySQL runs use a fresh schema for each case.
         mysql_url = os.environ.get("MASTER_DATA_TEST_MYSQL_URL")
@@ -66,15 +66,17 @@ class MasterDataTests(unittest.TestCase):
     def start_api(self):
         Base.metadata.create_all(self.engine)
         with self.sessions.begin() as db:
-            for user_id, can_edit in [(1, True), (2, False)]:
-                role = Role(role_name=f"role{user_id}", can_edit_master_data=can_edit)
+            for user_id, role_name, can_edit in [(1, "editor", True), (2, "viewer", False), (3, "admin", True)]:
+                role = Role(role_name=role_name, can_edit_master_data=can_edit)
                 db.add(User(id=user_id, role=role, full_name="Tester",
                             email=f"{user_id}@example.org", password_hash="unused"))
         self.headers = {"Authorization": "Bearer " + create_access_token(1)}
+        self.admin_headers = {"Authorization": "Bearer " + create_access_token(3)}
         self.category = self.create("categories", name="Beverages")["id"]
 
     def create(self, resource, **values):
-        response = self.client.post(f"/api/{resource}", json=values, headers=self.headers)
+        headers = self.admin_headers if resource == "locations" else self.headers
+        response = self.client.post(f"/api/{resource}", json=values, headers=headers)
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
@@ -82,6 +84,8 @@ class MasterDataTests(unittest.TestCase):
         payload = {"category_id": self.category, "name": "Water", "base_uom": "bottle"}
         return self.create("items", **(payload | values))
 
+
+class MasterDataTests(ApiTestCase):
     def test_sku_allocation(self):
         self.start_api()
         first = self.item()
@@ -153,12 +157,10 @@ class MasterDataTests(unittest.TestCase):
 
     def test_crud_and_permissions(self):
         self.start_api()
-        location = {"zone": "Z", "aisle": "A", "rack": "R", "shelf": "S",
-                    "location_type": "IN_TRANSIT", "pick_sequence": 7, "barcode": "L-001"}
         cases = [
             ("categories", {"name": "Dry goods"}, {"description": "Pantry"}),
-            ("locations", {"name": "Dock"}, location),
-            ("parties", {"name": "Depot", "party_type": "SUPPLIER"}, {"party_type": "BOTH"}),
+            ("locations", {"name": "Dock"}, {"description": "Receiving area"}),
+            ("suppliers", {"name": "Depot"}, {"contact_person": "Alex"}),
             ("items", {"name": "Water", "base_uom": "bottle", "category_id": self.category},
              {"abc_class": "C"}),
         ]
@@ -174,33 +176,86 @@ class MasterDataTests(unittest.TestCase):
                     self.assertEqual(self.client.post(collection, json=payload, headers=headers).status_code, status)
                     self.assertEqual(self.client.patch(path, json=changes, headers=headers).status_code, status)
                     self.assertEqual(self.client.delete(path, headers=headers).status_code, status)
-                updated = self.client.patch(path, json=changes, headers=self.headers)
-                self.assertEqual(updated.json(), created | changes)
+                writer = self.admin_headers if resource == "locations" else self.headers
+                updated = self.client.patch(path, json=changes, headers=writer)
+                expected = created | changes
+                if resource == "locations":
+                    self.assertGreaterEqual(updated.json()["updated_at"], created["updated_at"])
+                    expected["updated_at"] = updated.json()["updated_at"]
+                self.assertEqual(updated.json(), expected)
                 self.assertEqual(self.client.get(path).json(), updated.json())
-                deleted = self.client.delete(path, headers=self.headers)
+                deleted = self.client.delete(path, headers=writer)
                 self.assertEqual((deleted.status_code, deleted.content), (204, b""))
                 self.assertEqual(self.client.get(path).status_code, 404)
-                self.assertEqual(self.client.delete(path, headers=self.headers).status_code, 404)
+                self.assertEqual(self.client.delete(path, headers=writer).status_code, 404)
 
     def test_linked_deletes_and_unique_conflicts(self):
         self.start_api()
-        location = self.create("locations", name="Dock", barcode="L1")
-        donor = self.create("parties", name="Food bank", party_type="DONOR")
+        location = self.create("locations", name="Dock")
+        supplier = self.create("suppliers", name="Food bank")
         item = self.item()
         with self.sessions.begin() as db:
-            db.add(Batch(item_id=item["id"], location_id=location["id"], supplier_id=donor["id"],
+            db.add(Batch(item_id=item["id"], location_id=location["id"], supplier_id=supplier["id"],
                          batch_number="lot-1", expiry_date=date(2030, 1, 1),
                          quantity_received=5, quantity_remaining=5))
         for resource, record_id in [("categories", self.category), ("items", item["id"]),
-                                    ("locations", location["id"]), ("parties", donor["id"])]:
-            self.assertEqual(self.client.delete(f"/api/{resource}/{record_id}", headers=self.headers).status_code, 409)
+                                    ("locations", location["id"]), ("suppliers", supplier["id"])]:
+            writer = self.admin_headers if resource == "locations" else self.headers
+            self.assertEqual(self.client.delete(f"/api/{resource}/{record_id}", headers=writer).status_code, 409)
         with self.sessions() as db:
-            self.assertEqual(db.query(Batch).one().supplier_id, donor["id"])
+            self.assertEqual(db.query(Batch).one().supplier_id, supplier["id"])
         for resource, values in [("categories", {"name": "Beverages"}),
-                                 ("locations", {"name": "Other", "barcode": "L1"}),
+                                 ("locations", {"name": "Dock"}),
                                  ("items", {"category_id": self.category, "sku": item["sku"],
                                             "name": "Duplicate", "base_uom": "each"})]:
-            self.assertEqual(self.client.post(f"/api/{resource}", json=values, headers=self.headers).status_code, 409)
+            writer = self.admin_headers if resource == "locations" else self.headers
+            self.assertEqual(self.client.post(f"/api/{resource}", json=values, headers=writer).status_code, 409)
+
+    def test_retired_supplier_fields_and_routes(self):
+        self.start_api()
+        supplier = self.create("suppliers", name="Depot")
+        self.assertEqual(set(supplier), {"id", "name", "contact_person", "phone", "email", "address"})
+        for field in ("type", "party_type"):
+            payload = {"name": "Market", field: "SUPPLIER"}
+            self.assertEqual(self.client.post("/api/suppliers", json=payload, headers=self.headers).status_code, 422)
+            url = f"/api/suppliers/{supplier['id']}"
+            self.assertEqual(self.client.patch(url, json=payload, headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.get("/api/parties").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/parties/{supplier['id']}").status_code, 404)
+
+    def test_supplier_migration_preserves_contacts_and_links(self):
+        config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        command.upgrade(config, "7d58bf921ca4")
+        command.upgrade(config, "c7e4105a2d36")
+        rows = [(10, "Farm", "SUPPLIER"), (11, "Market", "DONOR"), (12, "Depot", "BOTH")]
+        with self.engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO suppliers (id, name, party_type, contact_person, phone, email, address)
+                VALUES (:id, :name, :kind, 'Alex', '123', 'orders@example.org', 'Main St')
+            """), [dict(id=key, name=name, kind=kind) for key, name, kind in rows])
+        received = datetime(2026, 1, 1)
+        with self.sessions.begin() as db:
+            item = Item(name="Tea", sku="TEA", base_uom="box", category=Category(name="Drinks"))
+            location = Location(name="Pantry")
+            user = User(full_name="Tester", email="user@example.org", role=Role(role_name="staff"),
+                        password_hash="unused", created_at=received)
+            db.add(Batch(item=item, location=location, supplier_id=11, batch_number="T1",
+                         expiry_date=date(2030, 1, 1), received_at=received, quantity_received=3, quantity_remaining=3))
+            db.add(StockTransaction(reference_number="R1", transaction_type="RECEIVING", supplier_id=12,
+                                    performed_by=user, destination_location=location, created_at=received))
+
+        command.upgrade(config, "heads")
+        suppliers = self.client.get("/api/suppliers").json()
+        expected = [dict(id=key, name=name, contact_person="Alex", phone="123",
+                         email="orders@example.org", address="Main St") for key, name, _ in rows]
+        self.assertEqual(sorted(suppliers, key=lambda record: record["id"]), expected)
+        with self.sessions() as db:
+            self.assertEqual(db.query(Batch).one().supplier.id, 11)
+            self.assertEqual(db.query(StockTransaction).one().supplier.id, 12)
+        command.downgrade(config, "7d58bf921ca4")
+        with self.engine.connect() as conn:
+            restored = conn.execute(text("SELECT id, party_type FROM suppliers ORDER BY id")).all()
+            self.assertEqual(restored, [(key, "SUPPLIER") for key, _, _ in rows])
 
     def test_populated_migration(self):
         config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
@@ -213,7 +268,7 @@ class MasterDataTests(unittest.TestCase):
                     first_expiry_alert_days, second_expiry_alert_days, is_active)
                 VALUES (1, :sku, 'Legacy', 'each', 1, 0, 1, 0, 0, 0, 30, 14, 1)
             """), [{"sku": "BEV-0007"}, {"sku": "legacy-code"}])
-        command.upgrade(config, "head")
+        command.upgrade(config, "heads")
         collection = self.client.get("/api/items").json()
         self.assertEqual({item["sku"] for item in collection}, {"BEV-0007", "legacy-code"})
         self.assertTrue(all(item["abc_class"] is None for item in collection))
@@ -221,4 +276,4 @@ class MasterDataTests(unittest.TestCase):
             self.assertEqual(db.execute(text("SELECT prefix, last_number FROM sku_sequences")).one(),
                              ("BEV", "7"))
         command.downgrade(config, "b2c233850af7")
-        command.upgrade(config, "head")
+        command.upgrade(config, "heads")

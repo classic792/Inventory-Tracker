@@ -1,3 +1,4 @@
+
 import enum
 from datetime import date, datetime
 from decimal import Decimal
@@ -20,25 +21,14 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 class Base(DeclarativeBase):
     pass
 
+
 # ENUMS
-
-class LocationType(str, enum.Enum):
-    STORAGE = "STORAGE"
-    SHOP_FLOOR = "SHOP_FLOOR"
-    IN_TRANSIT = "IN_TRANSIT"
-    QUARANTINE = "QUARANTINE"
-
-
-class PartyType(str, enum.Enum):
-    SUPPLIER = "SUPPLIER"
-    DONOR = "DONOR"
-    BOTH = "BOTH"
-
 
 class ABCClass(str, enum.Enum):
     A = "A"
     B = "B"
     C = "C"
+
 
 class BatchStatus(str, enum.Enum):
     AVAILABLE = "AVAILABLE"
@@ -80,7 +70,7 @@ class AlertType(str, enum.Enum):
     MICRO_COUNT_TASK = "MICRO_COUNT_TASK"
 
 
-# MODELS (11 ENTITIES)
+# MODELS
 
 
 class Role(Base):
@@ -113,7 +103,7 @@ class User(Base):
     phone_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, server_default=func.now()
+        DateTime, nullable=False, default=datetime.now
     )
 
     role: Mapped["Role"] = relationship(back_populates="users")
@@ -144,18 +134,14 @@ class Location(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
-    barcode: Mapped[str | None] = mapped_column(
-        String(100), unique=True, nullable=True
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.current_timestamp()
     )
-    zone: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    aisle: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    rack: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    shelf: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    location_type: Mapped[LocationType] = mapped_column(
-        Enum(LocationType), nullable=False, default=LocationType.STORAGE
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.current_timestamp(),
+        onupdate=func.current_timestamp(),
     )
-    pick_sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     batches: Mapped[list["Batch"]] = relationship(back_populates="location")
     adjustments: Mapped[list["StockAdjustment"]] = relationship(
@@ -168,9 +154,6 @@ class Supplier(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    party_type: Mapped[PartyType] = mapped_column(
-        Enum(PartyType), nullable=False, default=PartyType.SUPPLIER
-    )
     contact_person: Mapped[str | None] = mapped_column(String(120), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     email: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -186,7 +169,6 @@ class SkuSequence(Base):
     __tablename__ = "sku_sequences"
 
     prefix: Mapped[str] = mapped_column(String(3), primary_key=True)
-    # Manual SKUs can contain suffixes wider than a database integer.
     last_number: Mapped[str] = mapped_column(String(79), nullable=False)
 
 
@@ -207,7 +189,9 @@ class Item(Base):
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     base_uom: Mapped[str] = mapped_column(String(30), nullable=False)
     pack_uom: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    abc_class: Mapped[ABCClass | None] = mapped_column(Enum(ABCClass, name="abcclass"))
+    abc_class: Mapped[ABCClass | None] = mapped_column(
+        Enum(ABCClass, name="abcclass")
+    )
     pack_conversion_factor: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1
     )
@@ -266,7 +250,7 @@ class Batch(Base):
         Boolean, nullable=False, default=False
     )
     received_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, server_default=func.now()
+        DateTime, nullable=False, default=datetime.now
     )
 
     item: Mapped["Item"] = relationship(back_populates="batches")
@@ -307,8 +291,9 @@ class StockTransaction(Base):
     device_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, server_default=func.now()
+        DateTime, nullable=False, default=datetime.now
     )
+
     supplier: Mapped["Supplier | None"] = relationship(back_populates="transactions")
     source_location: Mapped["Location | None"] = relationship(
         foreign_keys=[source_location_id]
@@ -384,7 +369,7 @@ class StockAdjustment(Base):
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, server_default=func.now()
+        DateTime, nullable=False, default=datetime.now
     )
 
     item: Mapped["Item"] = relationship(back_populates="adjustments")
@@ -419,7 +404,7 @@ class Notification(Base):
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, server_default=func.now()
+        DateTime, nullable=False, default=datetime.now
     )
 
     user: Mapped["User | None"] = relationship(back_populates="notifications")
@@ -427,4 +412,95 @@ class Notification(Base):
     batch: Mapped["Batch | None"] = relationship(back_populates="notifications")
     transaction: Mapped["StockTransaction | None"] = relationship(
         back_populates="notifications"
+    )
+    # REQUEST MANAGEMENT
+
+class RequestStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    PARTIALLY_FULFILLED = "PARTIALLY_FULFILLED"
+    FULFILLED = "FULFILLED"
+    CANCELLED = "CANCELLED"
+
+
+class StockRequest(Base):
+    __tablename__ = "stock_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    reference_number: Mapped[str] = mapped_column(
+        String(80), unique=True, nullable=False
+    )
+
+    requester_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="RESTRICT"), nullable=False
+    )
+    source_location_id: Mapped[int] = mapped_column(
+        ForeignKey("locations.id", ondelete="RESTRICT"), nullable=False
+    )
+    destination_location_id: Mapped[int] = mapped_column(
+        ForeignKey("locations.id", ondelete="RESTRICT"), nullable=False
+    )
+
+    requested_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    approved_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fulfilled_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[RequestStatus] = mapped_column(
+        Enum(RequestStatus), nullable=False, default=RequestStatus.PENDING
+    )
+
+    approved_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    approval_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+
+
+class StockRequestFulfillment(Base):
+    __tablename__ = "stock_request_fulfillments"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("stock_requests.id", ondelete="RESTRICT"), nullable=False
+    )
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("batches.id", ondelete="RESTRICT"), nullable=False
+    )
+    transaction_id: Mapped[int] = mapped_column(
+        ForeignKey("stock_transactions.id", ondelete="RESTRICT"),
+        nullable=False,
+        unique=True,
+    )
+
+    quantity_issued: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    issued_by_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    received_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+
+    received_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=datetime.now
     )

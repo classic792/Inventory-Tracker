@@ -41,3 +41,14 @@ def require_permissions(
 require_master_data_editor = require_permissions(flag="can_edit_master_data")
 require_adjustment_approver = require_permissions(flag="can_approve_adjustments")
 require_admin = require_permissions(role_names={"admin"})
+
+
+def is_manager_role(role_name: str) -> bool:
+    name = role_name.casefold()
+    return name in {"admin", "supervisor"} or "manager" in name
+
+
+def require_manager(user: User = Depends(get_current_user)) -> User:
+    if not is_manager_role(user.role.role_name):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Manager role required")
+    return user

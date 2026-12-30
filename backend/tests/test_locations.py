@@ -20,8 +20,8 @@ from app.main import app
 
 class LocationTests(TestCase):
     previous_revision = "3f7b1c48d902"
-    location_revision = "7d58bf921ca4"
-    fields = {"id", "name", "description", "created_at", "updated_at"}
+    location_revision = "head"
+    fields = {"zone", "aisle", "rack", "shelf", "location_type", "pick_sequence", "id", "name", "description", "created_at", "updated_at"}
 
     def temporary_database_url(self):
         directory = self.enterContext(TemporaryDirectory())
@@ -70,6 +70,10 @@ class LocationTests(TestCase):
                 self.assertIsNone(location.description)
                 self.assertIsInstance(location.created_at, datetime)
                 self.assertEqual(location.created_at, location.updated_at)
+            self.assertEqual(locations[0].location_type, "Dry goods")
+            self.assertEqual(locations[0].pick_sequence, 4)
+            self.assertEqual(locations[1].pick_sequence, 0)
+            self.assertEqual(db.scalar(text("SELECT barcode FROM legacy_locations WHERE id=1")), "P1")
             self.assertEqual({batch.item.name for batch in locations[0].batches}, {"Pear", "Apple"})
             transaction = db.get(StockTransaction, 1)
             self.assertEqual((transaction.source_location.id, transaction.destination_location.id), (1, 2))
@@ -79,10 +83,27 @@ class LocationTests(TestCase):
                     db.get(Batch, 2).location_id = invalid
                     db.commit()
                 db.rollback()
+        with self.engine.begin() as conn:
+            conn.execute(text("UPDATE locations SET aisle = 'Updated' WHERE id = 1"))
         command.downgrade(self.config, self.previous_revision)
         command.upgrade(self.config, self.location_revision)
         with Session(self.engine) as db:
             self.assertEqual(db.get(Batch, 2).location.name, "Pantry")
+            self.assertEqual(db.get(Location, 1).aisle, "Updated")
+
+    def test_explorer_order_and_photos(self):
+        with Session(self.engine) as db:
+            db.get(Location, 2).pick_sequence = 1
+            batch = db.get(Batch, 2)
+            batch.location_id = 2
+            batch.date_photo_url = "/uploads/date.jpg"
+            db.commit()
+            self.enterContext(patch.dict(app.dependency_overrides, {get_db: lambda: db}))
+            with TestClient(app) as client:
+                response = client.get("/api/batches", headers={"Authorization": f"Bearer {create_access_token(2)}"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual([(row["id"], row["date_photo_url"]) for row in response.json()],
+                             [(2, "/uploads/date.jpg"), (1, None)])
 
     def test_admin_workflow(self):
         def test_db():
@@ -124,6 +145,10 @@ class LocationTests(TestCase):
         self.assertEqual(edited["description"], "Outside")
         self.assertEqual(edited["created_at"], created["created_at"])
         self.assertGreaterEqual(edited["updated_at"], created["created_at"])
+        details = {"zone": "A", "pick_sequence": 0, "location_type": "Store"}
+        client.patch(url, headers=admin, json=details).raise_for_status()
+        saved = client.get(url).json()
+        self.assertEqual({key: saved[key] for key in details}, details)
         renamed = client.patch(url, headers=admin, json={"name": "Courtyard"}).json()
         self.assertEqual((renamed["name"], renamed["description"]), ("Courtyard", "Outside"))
         self.assertIsNone(client.patch(url, headers=admin, json={"description": None}).json()["description"])

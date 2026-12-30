@@ -26,34 +26,30 @@ function Requests() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  const loadData = async () => {
+  const fetchRecords = () => Promise.all([
+    api.get('/api/requests'),
+    api.get('/api/items'),
+    api.get('/api/locations'),
+    api.get('/api/batches')
+  ]).then(([requestRes, itemRes, locationRes, batchRes]) => {
+    setRequests(requestRes.data || [])
+    setItems(itemRes.data || [])
+    setLocations(locationRes.data || [])
+    setBatches(batchRes.data || [])
+  }).catch(err => {
+    setError(
+      err.response?.data?.detail ||
+      'Unable to load requests. Please refresh and try again.'
+    )
+  }).finally(() => setLoading(false))
+
+  const loadData = () => {
     setError('')
-
-    try {
-      const [requestRes, itemRes, locationRes, batchRes] =
-        await Promise.all([
-          api.get('/api/requests'),
-          api.get('/api/items'),
-          api.get('/api/locations'),
-          api.get('/api/batches')
-        ])
-
-      setRequests(requestRes.data || [])
-      setItems(itemRes.data || [])
-      setLocations(locationRes.data || [])
-      setBatches(batchRes.data || [])
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Unable to load requests. Please refresh and try again.'
-      )
-    } finally {
-      setLoading(false)
-    }
+    return fetchRecords()
   }
 
   useEffect(() => {
-    loadData()
+    fetchRecords()
   }, [])
 
   const submitRequest = async (e) => {

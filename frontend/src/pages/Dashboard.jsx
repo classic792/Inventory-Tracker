@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import warehouseBg from '../assets/rear.jpg'
 
 import {
@@ -32,11 +33,11 @@ function formatNumber(value) {
 
 function getMovementType(movement) {
   const type = String(
-    movement.movement_type || movement.transaction_type || ''
+    movement.transaction_type || movement.movement_type || ''
   ).toUpperCase()
 
-  if (type.includes('RECEIV') || type.includes('IN')) return 'in'
-  if (type.includes('ISSUE') || type.includes('OUT') || type.includes('DISPATCH')) return 'out'
+  if (['RECEIVING','TRANSFER_IN','RETURN_RESELLABLE','RETURN_QUARANTINE'].includes(type)) return 'in'
+  if (['SALE','TRANSFER_OUT','STOCK ISSUE'].includes(type)) return 'out'
 
   return 'transfer'
 }
@@ -214,6 +215,11 @@ function Dashboard() {
         </div>
       )}
 
+      <div className="flex flex-wrap justify-between gap-3 py-3 text-blue-800 font-semibold">
+        <Link to="/movements">Record stock movement</Link>
+        <Link to="/notifications">Notifications and inventory alerts</Link>
+        <Link to="/reports">Reports and exports</Link>
+      </div>
       <div className="stats-grid">
         <StatCard
           title="Total Products"

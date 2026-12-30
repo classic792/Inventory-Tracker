@@ -82,7 +82,15 @@ def create_adjustment(
             )
 
         # Prevent stale quantity values from overwriting newer stock data.
-        if payload.expected_quantity != batch.quantity_remaining:
+        expected = batch.quantity_remaining
+        blind = payload.adjustment_type == AdjustmentType.BLIND_CYCLE_COUNT
+        if not payload.reason_code.strip():
+            raise HTTPException(422, "A reason is required")
+        if not blind and payload.expected_quantity is None:
+            raise HTTPException(422, "Expected quantity required")
+        if payload.expected_quantity is not None and payload.expected_quantity != expected:
+            if blind:
+                raise HTTPException(409, "Stock changed. Refresh and recount.")
             raise HTTPException(
                 409,
                 detail={
@@ -90,9 +98,6 @@ def create_adjustment(
                     "current_quantity": batch.quantity_remaining,
                 },
             )
-
-        if payload.counted_quantity < 0:
-            raise HTTPException(422, "Counted quantity cannot be negative")
 
         # Users with approval permission can approve their own adjustment.
         if current_user.role.can_approve_adjustments:
@@ -113,7 +118,7 @@ def create_adjustment(
             approved_by_id = approval.supervisor_id
 
         quantity_delta = (
-            payload.counted_quantity - payload.expected_quantity
+            payload.counted_quantity - expected
         )
 
         adjustment = StockAdjustment(
@@ -122,7 +127,7 @@ def create_adjustment(
             location_id=payload.location_id,
             adjustment_type=payload.adjustment_type,
             reason_code=payload.reason_code.strip(),
-            expected_quantity=payload.expected_quantity,
+            expected_quantity=expected,
             counted_quantity=payload.counted_quantity,
             quantity_delta=quantity_delta,
             evidence_photo_url=payload.evidence_photo_url,

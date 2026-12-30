@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react'
+import ReportChart from '../components/ReportChart'
 import api from '../services/api'
 import './Reports.css'
 
@@ -13,70 +14,69 @@ function Reports() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadDashboard = async () => {
-    try {
-      const response = await api.get('/api/reports/dashboard')
-      setDashboard(response.data)
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Could not load reports')
+  const [filters, setFilters] = useState({})
+  const [exporting, setExporting] = useState(false)
+
+  function loadReports(clear = false) {
+    if (!clear && startDate && endDate && startDate > endDate) {
+      setError('Start date must be on or before the end date.')
+      return
     }
-  }
-
-  const loadHistory = async () => {
-    try {
-      const params = {}
-      if (startDate) params.start_date = startDate
-      if (endDate) params.end_date = endDate
-
-      const [movementResponse, adjustmentResponse] = await Promise.all([
-        api.get('/api/reports/movements', { params }),
-        api.get('/api/reports/adjustments', { params }),
-      ])
-
-      setMovements(movementResponse.data)
-      setAdjustments(adjustmentResponse.data)
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Could not load report history')
-    }
-  }
-
-  const loadReports = async () => {
-    setLoading(true)
     setError('')
-    await Promise.all([loadDashboard(), loadHistory()])
-    setLoading(false)
+    setLoading(true)
+    setFilters(clear ? {} : { start_date:startDate || undefined, end_date:endDate || undefined })
   }
 
   useEffect(() => {
-    loadReports()
-  }, [])
+    const controller = new AbortController()
+    const config = {signal:controller.signal}
+    Promise.all([
+      api.get('/api/reports/dashboard', config),
+      api.get('/api/reports/movements', {...config, params:filters}),
+      api.get('/api/reports/adjustments', {...config, params:filters}),
+    ]).then(([overview, activity, corrections]) => {
+      setDashboard(overview.data)
+      setMovements(activity.data)
+      setAdjustments(corrections.data)
+    }).catch(() => {
+      if (!controller.signal.aborted) {
+        setDashboard(null)
+        setError('Reports unavailable. Check your connection and retry.')
+      }
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [filters])
 
-  const exportCSV = async (type) => {
+  async function download(type, format) {
+    setExporting(true)
+    setError('')
     try {
-      const params = { report_type: type }
-      if (startDate) params.start_date = startDate
-      if (endDate) params.end_date = endDate
-
-      const response = await api.get('/api/reports/export', {
-        params,
-        responseType: 'blob',
+      const {data} = await api.get('/api/reports/export', {
+        params: { report_type:type, format, ...(type === 'inventory' ? {} : filters) },
+        responseType:'blob',
       })
-
-      const url = window.URL.createObjectURL(new Blob([response.data]))
       const link = document.createElement('a')
-      link.href = url
-      link.download = `stockflow_${type}_report.csv`
-      document.body.appendChild(link)
+      link.href = URL.createObjectURL(data)
+      link.download = 'stockflow_' + type + '.' + format
       link.click()
-      link.remove()
-      window.URL.revokeObjectURL(url)
-    } catch (err) {
-      setError('CSV export failed. Please try again.')
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    } catch {
+      setError('Export failed. Please try again.')
+    } finally {
+      setExporting(false)
     }
+  }
+
+  function exportsFor(type) {
+    return <div className="flex flex-wrap gap-2">
+      <button disabled={exporting} onClick={() => download(type,'csv')}>Export CSV</button>
+      <button disabled={exporting} onClick={() => download(type,'xlsx')}>Export Excel</button>
+    </div>
   }
 
   const formatDate = (value) => {
     if (!value) return '—'
+    if (value.length === 10) return value
     return new Date(value).toLocaleDateString()
   }
 
@@ -88,7 +88,7 @@ function Reports() {
     return (
       <div className="reports-page">
         <p className="reports-error">{error || 'Reports unavailable'}</p>
-        <button onClick={loadReports}>Try again</button>
+        <button onClick={() => loadReports()}>Try again</button>
       </div>
     )
   }
@@ -103,7 +103,7 @@ function Reports() {
           <h1>Reports & Analytics</h1>
           <p>Monitor inventory performance and stock activities.</p>
         </div>
-        <button className="reports-refresh" onClick={loadReports}>
+        <button className="reports-refresh" onClick={() => loadReports()}>
           ↻ Refresh Reports
         </button>
       </div>
@@ -141,9 +141,16 @@ function Reports() {
           <h2>Stock Health</h2>
           <p>Inventory alerts and expiry monitoring.</p>
         </div>
-        <button onClick={() => exportCSV('inventory')}>↓ Export Inventory</button>
+        {exportsFor('inventory')}
       </div>
 
+      <div className="reports-data-grid">
+        <ReportChart title="Current units by stock status" counts={dashboard.stock_by_status}/>
+        <ReportChart title="Movement lines by type · filtered history" counts={movements.reduce((counts, row) => {
+          counts[row.transaction_type] = (counts[row.transaction_type] || 0) + 1
+          return counts
+        }, {})}/>
+      </div>
       <div className="reports-health-grid">
         <div className="health-card">
           <span className="health-icon">!</span>
@@ -256,9 +263,7 @@ function Reports() {
             <h2>Activity History</h2>
             <p>Review stock movements and adjustments.</p>
           </div>
-          <button onClick={() => exportCSV(activeTab)}>
-            ↓ Export CSV
-          </button>
+          {exportsFor(activeTab)}
         </div>
 
         <div className="reports-filters">
@@ -270,11 +275,11 @@ function Reports() {
             To
             <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </label>
-          <button onClick={loadReports}>Apply Filters</button>
+          <button onClick={() => loadReports()}>Apply Filters</button>
           <button className="clear-filter" onClick={() => {
             setStartDate('')
             setEndDate('')
-            setTimeout(loadReports, 0)
+            loadReports(true)
           }}>Clear</button>
         </div>
 

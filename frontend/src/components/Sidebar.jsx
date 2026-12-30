@@ -10,6 +10,8 @@ import {
   ArrowLeftRight,
   BarChart3,
   MapPin, Truck, CalendarClock,
+  ScanBarcode,
+  Bell,
   LogOut,
   Warehouse,
 } from 'lucide-react'
@@ -24,9 +26,11 @@ function Sidebar() {
     { name: 'Suppliers / Donors', path: '/suppliers', icon: Truck, permission: true },
     { name: 'Batches & Expiry', path: '/batches', icon: CalendarClock },
     { name: 'Inventory', path: '/inventory', icon: Boxes },
+    { name: 'Movements', path: '/movements', icon: ScanBarcode },
     { name: 'Stock Adjustments', path: '/adjustments', icon: ClipboardList },
     { name: 'Requests', path: '/requests', icon: ClipboardList },
     { name: 'Transfers', path: '/transfers', icon: ArrowLeftRight },
+    { name: 'Notifications', path: '/notifications', icon: Bell },
     { name: 'Reports', path: '/reports', icon: BarChart3 },
     { name: 'Users', path: '/users', icon: Users, admin: true },
   ]

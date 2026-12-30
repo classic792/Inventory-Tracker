@@ -10,6 +10,8 @@ import Adjustments from './pages/Adjustments'
 import Requests from './pages/Requests'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/useAuth'
+import Notifications from './pages/Notifications'
+import Movements from './pages/Movements'
 import ProtectedRoute from './components/ProtectedRoute'
 import Sidebar from './components/Sidebar'
 import Login from './pages/Login'
@@ -62,6 +64,8 @@ function AppRoutes() {
       <Route path="/suppliers" element={<ProtectedRoute permission="can_edit_master_data"><AppLayout><Directory key="suppliers" resource="suppliers" /></AppLayout></ProtectedRoute>} />
       <Route path="/batches" element={<ProtectedRoute><AppLayout><Batches /></AppLayout></ProtectedRoute>} />
 
+      <Route path="/notifications" element={<ProtectedRoute><AppLayout><Notifications /></AppLayout></ProtectedRoute>} />
+      <Route path="/movements" element={<ProtectedRoute><AppLayout><Movements /></AppLayout></ProtectedRoute>} />
       <Route
         path="/inventory"
         element={

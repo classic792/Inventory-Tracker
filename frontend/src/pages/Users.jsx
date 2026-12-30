@@ -28,27 +28,24 @@ function Users() {
   const [form, setForm] = useState(emptyForm)
   const [pin, setPin] = useState('')
 
-  const loadData = async () => {
-    try {
-      setLoading(true)
-      setError('')
+  const fetchRecords = () => Promise.all([
+    api.get('/api/users'),
+    api.get('/api/users/roles'),
+  ]).then(([usersResponse, rolesResponse]) => {
+    setUsers(usersResponse.data)
+    setRoles(rolesResponse.data)
+  }).catch(err => {
+    setError(err.response?.data?.detail || 'Could not load users.')
+  }).finally(() => setLoading(false))
 
-      const [usersResponse, rolesResponse] = await Promise.all([
-        api.get('/api/users'),
-        api.get('/api/users/roles'),
-      ])
-
-      setUsers(usersResponse.data)
-      setRoles(rolesResponse.data)
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Could not load users.')
-    } finally {
-      setLoading(false)
-    }
+  const loadData = () => {
+    setLoading(true)
+    setError('')
+    return fetchRecords()
   }
 
   useEffect(() => {
-    loadData()
+    fetchRecords()
   }, [])
 
   const stats = useMemo(() => ({

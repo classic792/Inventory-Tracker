@@ -75,11 +75,11 @@ def dispatch_transfer(
         source = db.get(Location, batch.location_id)
         destination = db.get(Location, payload.destination_location_id)
 
-        if source is None or not source.is_active:
-            raise HTTPException(404, "Source location not found or inactive")
+        if source is None:
+            raise HTTPException(404, "Source location not found")
 
-        if destination is None or not destination.is_active:
-            raise HTTPException(404, "Destination location not found or inactive")
+        if destination is None:
+            raise HTTPException(404, "Destination location not found")
 
         if source.id == destination.id:
             raise HTTPException(400, "Source and destination must be different")
@@ -102,6 +102,7 @@ def dispatch_transfer(
                 location_id=batch.location_id,
                 supplier_id=batch.supplier_id,
                 batch_number=batch.batch_number,
+                date_photo_url=batch.date_photo_url,
                 manufacturing_date=batch.manufacturing_date,
                 expiry_date=batch.expiry_date,
                 quantity_received=payload.quantity,

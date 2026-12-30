@@ -6,7 +6,10 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
-from app.db.models import Batch, BatchStatus, Location
+from app.db.models import (
+    Batch, BatchStatus, Location, StockTransaction, StockTransactionItem,
+    TransactionStatus, TransactionType,
+)
 from app.routers.deps import require_admin, require_master_data_editor
 from app.schemas.batch import (
     BatchLocationResponse,
@@ -86,7 +89,21 @@ def list_inventory(
     if expiry_to is not None:
         statement = statement.where(Batch.expiry_date <= expiry_to)
 
-    batches = db.scalars(statement).unique().all()
+    batches = db.scalars(
+        statement.order_by(Batch.expiry_date.asc(), Batch.id.asc())
+    ).unique().all()
+
+    destinations = {}
+    if any(batch.status == BatchStatus.IN_TRANSIT for batch in batches):
+        destinations = dict(db.execute(
+            select(StockTransactionItem.batch_id, StockTransaction.destination_location_id)
+            .join(StockTransaction, StockTransaction.id == StockTransactionItem.transaction_id)
+            .where(
+                StockTransaction.transaction_type == TransactionType.TRANSFER_OUT,
+                StockTransaction.status == TransactionStatus.IN_TRANSIT,
+                StockTransaction.reference_number.startswith("TX-"),
+            )
+        ).all())
 
     return [
         InventoryRecord(
@@ -98,7 +115,9 @@ def list_inventory(
             base_uom=batch.item.base_uom,
             location_id=batch.location_id,
             location_name=batch.location.name,
+            transfer_destination_id=destinations.get(batch.id),
             location=batch.location,
+            date_photo_url=batch.date_photo_url,
             supplier_id=batch.supplier_id,
             batch_number=batch.batch_number,
             manufacturing_date=batch.manufacturing_date,

@@ -12,6 +12,7 @@ from app.db.models import (
 )
 from app.schemas.transaction import Movement, MovementResult, TransactionCreate, TransactionResult
 from app.services.alerts import stock_alert
+from app.services.file_storage import photo_path
 from app.services.forecasting import demand_spike
 
 
@@ -70,6 +71,10 @@ def credit(db: Session, tx: Tx, line: Movement, original: Batch | None,
                        batch_number=lot.batch_number, manufacturing_date=lot.manufacturing_date,
                        expiry_date=lot.expiry_date, quantity_received=0, quantity_remaining=0)
         db.add(target)
+    if tx.transaction_type == Kind.RECEIVING and line.manufacturing_date:
+        if target.manufacturing_date and target.manufacturing_date != line.manufacturing_date:
+            raise HTTPException(409, "Manufacturing date conflicts with this batch")
+        target.manufacturing_date = line.manufacturing_date
     if target.quantity_received + units > 2147483647 or target.quantity_remaining + units > 2147483647:
         raise HTTPException(409, "Batch quantity exceeds storage limit")
     target.status = state
@@ -82,6 +87,8 @@ def credit(db: Session, tx: Tx, line: Movement, original: Batch | None,
 
 def receive_transfer(db: Session, tx: Tx, line: Movement, batch: Batch, units: int):
     dispatch = db.scalar(select(Tx).join(Line).where(
+        # Dedicated TRF dispatches require a different receiving user in /api/transfers.
+        Tx.reference_number.startswith("TX-"),
         Line.batch_id == batch.id, Tx.transaction_type == Kind.TRANSFER_OUT,
         Tx.status == Status.IN_TRANSIT, Tx.source_location_id == tx.source_location_id,
         Tx.destination_location_id == tx.destination_location_id,
@@ -125,6 +132,9 @@ def move(db: Session, tx: Tx, line: Movement, batch: Batch | None, units: int) -
 
 def post_transaction(db: Session, payload: TransactionCreate, user_id: int) -> TransactionResult:
     kind = payload.transaction_type
+    for line in payload.items:
+        if line.date_photo_url:
+            photo_path(line.date_photo_url.rsplit("/", 1)[-1])
     locations = {payload.source_location_id, payload.destination_location_id} - {None}
     for key in sorted(locations):
         locked(db, Location, key)

@@ -1,4 +1,8 @@
+import { useState } from 'react'
+import ScannerStatus from './components/ScannerStatus'
 
+import Directory from './pages/Directory'
+import Batches from './pages/Batches'
 import Users from './pages/Users'
 import Transfers from './pages/Transfers'
 import Reports from './pages/Reports'
@@ -22,6 +26,7 @@ function AppLayout({ children }) {
     <div className="app-layout">
       <Sidebar />
       <main className="main-content">
+        {import.meta.env.DEV && <ScannerStatus/>}
         {children}
       </main>
     </div>
@@ -29,6 +34,7 @@ function AppLayout({ children }) {
 }
 
 function AppRoutes() {
+  const [receiptDraft, setReceiptDraft] = useState(null)
   const { user, loading } = useAuth()
 
   if (loading) return <p>Loading...</p>
@@ -53,13 +59,17 @@ function AppRoutes() {
         path="/items"
         element={
           <ProtectedRoute permission="can_edit_master_data">
-            <AppLayout><Items /></AppLayout>
+            <AppLayout><Items setReceiptDraft={setReceiptDraft} /></AppLayout>
           </ProtectedRoute>
         }
       />
 
+      <Route path="/locations" element={<ProtectedRoute><AppLayout><Directory key="locations" resource="locations" /></AppLayout></ProtectedRoute>} />
+      <Route path="/suppliers" element={<ProtectedRoute permission="can_edit_master_data"><AppLayout><Directory key="suppliers" resource="suppliers" /></AppLayout></ProtectedRoute>} />
+      <Route path="/batches" element={<ProtectedRoute><AppLayout><Batches /></AppLayout></ProtectedRoute>} />
+
       <Route path="/notifications" element={<ProtectedRoute><AppLayout><Notifications /></AppLayout></ProtectedRoute>} />
-      <Route path="/movements" element={<ProtectedRoute><AppLayout><Movements /></AppLayout></ProtectedRoute>} />
+      <Route path="/movements" element={<ProtectedRoute><AppLayout><Movements draft={receiptDraft} setDraft={setReceiptDraft} /></AppLayout></ProtectedRoute>} />
       <Route
         path="/inventory"
         element={

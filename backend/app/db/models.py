@@ -130,6 +130,12 @@ class Category(Base):
 
 
 class Location(Base):
+    zone: Mapped[str | None] = mapped_column(String(100))
+    aisle: Mapped[str | None] = mapped_column(String(100))
+    rack: Mapped[str | None] = mapped_column(String(100))
+    shelf: Mapped[str | None] = mapped_column(String(100))
+    location_type: Mapped[str | None] = mapped_column(String(100))
+    pick_sequence: Mapped[int | None] = mapped_column(Integer)
     __tablename__ = "locations"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)

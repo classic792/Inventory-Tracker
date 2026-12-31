@@ -1,0 +1,109 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventory scanner</title>
+<style>
+body{font:18px system-ui;background:#f1f5f9;color:#172554;margin:10vh 7vw}
+button{font:inherit;background:#1e40af;color:white;border:0;border-radius:12px;padding:18px;width:100%}
+#disconnect{background:transparent;color:#991b1b}
+strong{font-size:32px;letter-spacing:5px}
+</style>
+<h1>Inventory scanner</h1>
+<strong id="pin"></strong>
+<p id="status" role="status">Checking connection…</p>
+<input hidden type="file" id="file" accept="image/*" capture="environment">
+<button hidden id="take">Take photo</button>
+<button hidden id="disconnect">Disconnect</button>
+<script>
+const invite = location.hash.slice(1)
+history.replaceState(null,'','/')
+const statusText = document.querySelector('#status')
+const pin = document.querySelector('#pin')
+const file = document.querySelector('#file')
+const take = document.querySelector('#take')
+const disconnect = document.querySelector('#disconnect')
+let token = sessionStorage.scanner
+let failures = 0
+let current, captured, timer, sending = false, stopped = false
+const headers = () => ({Authorization:'Bearer '+token})
+function end(){
+  stopped = true
+  clearTimeout(timer)
+  sessionStorage.removeItem('scanner')
+  token = null
+  take.hidden = disconnect.hidden = true
+  pin.textContent = ''
+  statusText.textContent = 'Disconnected. Scan a new QR code to reconnect.'
+}
+async function poll(){
+  try {
+    const response = await fetch('/scan',{headers:headers()})
+    if (stopped || sending) return
+    if (!response.ok) return end()
+    const data = await response.json()
+    failures = 0
+    if (stopped || sending) return
+    pin.textContent = data.pin || ''
+    current = data.scan
+    take.hidden = !current
+    statusText.textContent = data.pin ? 'Check this code and approve on the laptop.' :
+      !current ? 'Paired. Choose the next scan on your laptop. Disconnects after 10 minutes of inactivity.' :
+      current.label ? 'Photograph the batch number and dates.' : 'Photograph one barcode. Keep the bars in focus.'
+  } catch {
+    if (!stopped && !sending) {
+      if (++failures >= 4) return end()
+      take.hidden = true
+      statusText.textContent = 'Connection lost or expired. Reconnecting…'
+    }
+  } finally {
+    if (!stopped) timer = setTimeout(poll,1500)
+  }
+}
+disconnect.onclick = () => {
+  fetch('/disconnect',{method:'POST',headers:headers()}).catch(() => {})
+  end()
+}
+take.onclick = () => { captured = current.id; file.click() }
+file.onchange = async () => {
+  if (!file.files.length || stopped) return
+  sending = true
+  take.hidden = true
+  statusText.textContent = 'Sending photo…'
+  const url = URL.createObjectURL(file.files[0])
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const scale = Math.min(1,1920/Math.max(img.width,img.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = img.width*scale
+    canvas.height = img.height*scale
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',0.92))
+    if (stopped) return
+    const result = blob && await fetch('/scan',{method:'POST',headers:{...headers(),'X-Scan-Id':captured},body:blob})
+    if (!result?.ok) throw Error()
+    if (!stopped) statusText.textContent = 'Sent. Check your laptop.'
+  } catch {
+    if (!stopped) statusText.textContent = 'Photo not sent. Check the current scan on the laptop.'
+  } finally {
+    URL.revokeObjectURL(url)
+    file.value = ''
+    setTimeout(() => { sending = false },1200)
+  }
+}
+async function connect(){
+  try {
+    if (invite) {
+      const response = await fetch('/claim',{method:'POST',headers:{Authorization:'Bearer '+invite}})
+      if (!response.ok) return end()
+      token = (await response.json()).token
+      sessionStorage.scanner = token
+    }
+    if (!token) return end()
+    disconnect.hidden = false
+    poll()
+  } catch { end() }
+}
+connect()
+</script>

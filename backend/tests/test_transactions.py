@@ -108,6 +108,7 @@ class TransactionTests(ApiTestCase):
                 rows = response.json()
                 self.assertEqual([row["id"] for row in rows], [earliest, first, tied])
                 for row in rows:
+                    self.assertIsNone(row["date_photo_url"])
                     self.assertEqual(row["location"], {"id": self.source, "name": "Store"})
                     self.assertEqual(row["base_uom"], "bottle")
 

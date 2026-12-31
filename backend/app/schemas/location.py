@@ -3,14 +3,23 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class LocationCreate(BaseModel):
+class LocationDetails(BaseModel):
+    zone: str | None = Field(default=None, max_length=100)
+    aisle: str | None = Field(default=None, max_length=100)
+    rack: str | None = Field(default=None, max_length=100)
+    shelf: str | None = Field(default=None, max_length=100)
+    location_type: str | None = Field(default=None, max_length=100)
+    pick_sequence: int | None = Field(default=None, ge=0, le=2147483647)
+
+
+class LocationCreate(LocationDetails):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=100)
     description: str | None = None
 
 
-class LocationUpdate(BaseModel):
+class LocationUpdate(LocationDetails):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=100)

@@ -45,6 +45,7 @@ class BatchResponse(BaseModel):
 class InventoryRecord(BaseModel):
     id: int
     item_id: int
+    date_photo_url: str | None
     item_name: str
     sku: str
     base_uom: str

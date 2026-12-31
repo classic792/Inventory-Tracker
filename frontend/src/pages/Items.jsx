@@ -1,3 +1,6 @@
+import { useNavigate } from 'react-router-dom'
+import ExpiryPhoto from '../components/ExpiryPhoto'
+import BarcodeScanner from '../components/BarcodeScanner'
 
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -38,7 +41,9 @@ const emptyForm = {
   is_active: true,
 }
 
-function Items() {
+function Items({ setReceiptDraft }) {
+  const navigate = useNavigate()
+  const [label, setLabel] = useState({})
   const [items, setItems] = useState([])
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
@@ -111,6 +116,7 @@ function Items() {
     setEditingItem(null)
     setForm(emptyForm)
     setError('')
+    setLabel({number:'', manufactured:'', expiry:'', detected:{}})
     setShowModal(true)
   }
 
@@ -123,6 +129,7 @@ function Items() {
       abc_class: item.abc_class || '',
     })
     setError('')
+    setLabel({number:'', manufactured:'', expiry:'', detected:{}})
     setShowModal(true)
   }
 
@@ -146,6 +153,11 @@ function Items() {
     setError('')
     setSuccess('')
 
+    if (label.uploading || saving) return
+    if (label.file && (!form.is_active || !label.photo)) {
+      setError('A photographed batch needs an active item and a successful upload. Retry or remove the photo.')
+      return
+    }
     if (!form.category_id) {
       setError('Please select a category.')
       return
@@ -161,12 +173,12 @@ function Items() {
 
     const payload = {
       name: form.name.trim(),
-      sku: form.sku.trim() || null,
+      sku: form.sku?.trim() || null,
       category_id: Number(form.category_id),
       base_uom: form.base_uom.trim(),
-      barcode: form.barcode.trim() || null,
-      outer_pack_barcode: form.outer_pack_barcode.trim() || null,
-      pack_uom: form.pack_uom.trim() || null,
+      barcode: form.barcode?.trim() || null,
+      outer_pack_barcode: form.outer_pack_barcode?.trim() || null,
+      pack_uom: form.pack_uom?.trim() || null,
       abc_class: form.abc_class || null,
       pack_conversion_factor: Number(form.pack_conversion_factor),
       reorder_point: Number(form.reorder_point),
@@ -180,6 +192,7 @@ function Items() {
     }
 
     setSaving(true)
+    let itemId = editingItem?.id
 
     try {
       if (editingItem) {
@@ -196,10 +209,15 @@ function Items() {
         setSuccess('Item updated successfully.')
       } else {
         const response = await api.post('/api/items', payload)
+        itemId = response.data.id
         setItems((current) => [...current, response.data])
         setSuccess('Item added successfully.')
       }
 
+      if (label.file) {
+        setReceiptDraft({...label, item:itemId, unit:payload.base_uom, confirmed:false})
+        navigate('/movements')
+      }
       setShowModal(false)
       setEditingItem(null)
       setForm(emptyForm)
@@ -354,7 +372,7 @@ function Items() {
 
           <button
             className="items-refresh-btn"
-            onClick={loadData}
+            onClick={() => { setLoading(true); setError(''); loadData() }}
             disabled={loading}
             title="Refresh items"
           >
@@ -408,8 +426,12 @@ function Items() {
                 <th>ITEM DETAILS</th>
                 <th>SKU</th>
                 <th>CATEGORY</th>
-                <th>UNIT</th>
+                <th>ABC</th>
+                <th>BASE / PACK</th>
                 <th>REORDER POINT</th>
+                <th>EXPIRY ALERTS (DAYS)</th>
+                <th>UNIT COST</th>
+                <th>SELLING PRICE</th>
                 <th>STATUS</th>
                 <th>ACTIONS</th>
               </tr>
@@ -418,14 +440,14 @@ function Items() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="items-table-message">
+                  <td colSpan="11" className="items-table-message">
                     <RefreshCw className="items-spin" size={20} />
                     Loading items...
                   </td>
                 </tr>
               ) : filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="items-table-message">
+                  <td colSpan="11" className="items-table-message">
                     <Package size={25} />
                     <strong>No items found</strong>
                     <span>
@@ -453,8 +475,12 @@ function Items() {
                       <span className="items-sku">{item.sku}</span>
                     </td>
                     <td>{categoryName(item.category_id)}</td>
-                    <td>{item.base_uom}</td>
+                    <td>{item.abc_class || "—"}</td>
+                    <td>{item.base_uom}{item.pack_uom && <> / {item.pack_uom} (×{item.pack_conversion_factor})</>}</td>
                     <td>{item.reorder_point}</td>
+                    <td>{item.first_expiry_alert_days} / {item.second_expiry_alert_days}</td>
+                    <td>{item.unit_cost}</td>
+                    <td>{item.selling_price}</td>
                     <td>
                       <span
                         className={`items-status ${
@@ -621,27 +647,36 @@ function Items() {
                   <h3><Barcode size={17} /> Barcode & Packaging</h3>
 
                   <div className="items-form-grid">
-                    <label className="items-field">
-                      Barcode
-                      <input
-                        name="barcode"
-                        value={form.barcode || ''}
-                        onChange={handleChange}
-                        placeholder="Enter barcode"
-                        maxLength="100"
-                      />
-                    </label>
-
-                    <label className="items-field">
-                      Outer Pack Barcode
-                      <input
-                        name="outer_pack_barcode"
-                        value={form.outer_pack_barcode || ''}
-                        onChange={handleChange}
-                        placeholder="Optional"
-                        maxLength="100"
-                      />
-                    </label>
+                    {[
+                      ['barcode', 'Barcode', 'Scan barcode'],
+                      ['outer_pack_barcode', 'Outer Pack Barcode', 'Scan outer pack'],
+                    ].map(([name, title, scanLabel]) => (
+                      <div key={name} className="min-w-0 space-y-2">
+                        <p className="text-sm font-medium text-slate-700">
+                          {title}{name === 'outer_pack_barcode' && ' (optional)'}
+                        </p>
+                        <div aria-live="polite">
+                          {form[name] && (
+                            <div className="flex items-center justify-between gap-3">
+                              <code className="break-all font-semibold text-slate-900">{form[name]}</code>
+                              <button
+                                type="button"
+                                aria-label={`Clear ${title}`}
+                                className="text-sm text-red-700 hover:underline"
+                                onClick={() => setForm(current => ({ ...current, [name]: '' }))}
+                              >
+                                Clear
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        <BarcodeScanner
+                          label={form[name] ? `Rescan ${title.toLowerCase()}` : scanLabel}
+                          maxLength={100}
+                          onScan={value => setForm(current => ({ ...current, [name]: value }))}
+                        />
+                      </div>
+                    ))}
 
                     <label className="items-field">
                       Pack Unit
@@ -666,6 +701,16 @@ function Items() {
                       />
                     </label>
                   </div>
+                </div>
+
+                <div className="items-form-section">
+                  <fieldset disabled={saving}>
+                    <ExpiryPhoto heading="Scan manufacturing and expiry dates" line={label}
+                      update={patch => setLabel(current => ({...current,...patch}))}/>
+                    <p className="mt-2 text-sm text-slate-600">
+                      Dates belong to a batch. With a photo attached, saving opens Receiving for confirmation and quantity.
+                    </p>
+                  </fieldset>
                 </div>
 
                 <div className="items-form-section">
@@ -785,12 +830,12 @@ function Items() {
                 <button
                   type="submit"
                   className="items-primary-btn"
-                  disabled={saving}
+                  disabled={saving || label.uploading}
                 >
                   <Save size={17} />
                   {saving
                     ? 'Saving...'
-                    : editingItem
+                    : label.file ? 'Save and receive batch' : editingItem
                       ? 'Save Changes'
                       : 'Create Item'}
                 </button>

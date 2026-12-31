@@ -1,8 +1,4 @@
-"""Store only a location's name, description, and timestamps.
-
-Downgrade restores the previous schema. Recover retired column values from
-a pre-upgrade backup. Descriptions and timestamps are discarded on downgrade.
-"""
+"""Archive retired location fields before simplifying the schema."""
 
 from alembic import op
 import sqlalchemy as sa
@@ -14,6 +10,11 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.execute("""
+        CREATE TABLE legacy_locations AS
+        SELECT id, barcode, zone, aisle, rack, shelf, location_type, pick_sequence, is_active FROM locations
+    """)
+    op.create_index("ix_legacy_locations_id", "legacy_locations", ["id"], unique=True)
     if op.get_context().dialect.name == "mysql":
         # One ALTER gives existing rows the same time for both new columns.
         op.execute("""
@@ -59,3 +60,22 @@ def downgrade() -> None:
     with op.batch_alter_table("locations") as batch:
         batch.alter_column("pick_sequence", existing_type=sa.Integer(), existing_nullable=False, server_default=None)
         batch.alter_column("is_active", existing_type=sa.Boolean(), existing_nullable=False, server_default=None)
+
+    if sa.inspect(op.get_bind()).has_table("legacy_locations"):
+        for field in ('barcode', 'zone', 'aisle', 'rack', 'shelf', 'location_type', 'pick_sequence', 'is_active'):
+            op.execute(f"""
+                UPDATE locations
+                SET {field} = (SELECT {field} FROM legacy_locations WHERE id = locations.id)
+                WHERE EXISTS (SELECT 1 FROM legacy_locations WHERE id = locations.id)
+            """)
+        op.drop_table("legacy_locations")
+
+    if sa.inspect(op.get_bind()).has_table("location_details_snapshot"):
+        for field in ("zone", "aisle", "rack", "shelf", "location_type", "pick_sequence"):
+            value = "COALESCE(pick_sequence, 0)" if field == "pick_sequence" else field
+            op.execute(f"""
+                UPDATE locations
+                SET {field} = (SELECT {value} FROM location_details_snapshot WHERE id = locations.id)
+                WHERE EXISTS (SELECT 1 FROM location_details_snapshot WHERE id = locations.id)
+            """)
+        op.drop_table("location_details_snapshot")

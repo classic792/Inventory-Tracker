@@ -1,8 +1,9 @@
+import { batchNumber } from './batchNumber'
 import { createWorker } from 'tesseract.js'
 import workerPath from 'tesseract.js/dist/worker.min.js?url'
 import corePath from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url'
 import language from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url'
-import { labelDates } from './labelDates'
+import { labelDates, possibleDates } from './labelDates'
 
 async function prepare(file, area) {
   const bitmap = await createImageBitmap(file)
@@ -45,7 +46,7 @@ function enhance(canvas) {
 }
 
 function score({readings, confidence}) {
-  const clear = Object.values(readings).filter(r => r.date && !r.warning).length
+  const clear = Object.values(readings).filter(r => (r.date && !r.warning) || r.ambiguous).length
   return (confidence >= 60 ? clear * 1000 : 0) + clear * 100 + confidence
 }
 
@@ -62,7 +63,7 @@ export async function readDates(file, area, signal) {
     const worker = await Promise.race([pending, stopped])
     async function recognize(input) {
       const {data} = await Promise.race([worker.recognize(input), stopped])
-      return { readings:labelDates(data.text), confidence:data.confidence }
+      return { text:data.text, candidates:possibleDates(data.text), number:batchNumber(data.text), readings:labelDates(data.text), confidence:data.confidence }
     }
     const canvas = area ? await prepare(file, area) : null
     const first = await recognize(canvas || file)
@@ -72,7 +73,12 @@ export async function readDates(file, area, signal) {
       enhance(adjusted)
       await Promise.race([worker.setParameters({tessedit_pageseg_mode: area ? '6' : '11'}), stopped])
       const second = await recognize(adjusted)
-      return score(second) > score(first) ? second : first
+      const [best, other] = score(second) > score(first) ? [second,first] : [first,second]
+      return {
+        ...best,
+        alternate:other.text.trim() !== best.text.trim() ? other.text.trim() : '',
+        candidates:[...new Set([...best.candidates, ...other.candidates])],
+      }
     } catch {
       return first
     }

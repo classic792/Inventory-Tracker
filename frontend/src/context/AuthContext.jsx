@@ -1,3 +1,4 @@
+import { disconnectScanner } from '../services/scanner'
 import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
 import { AuthContext } from './authContext'
@@ -9,6 +10,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(tokenKey)))
 
   const logout = useCallback(() => {
+    disconnectScanner()
     localStorage.removeItem(tokenKey)
     setSession(null)
     setLoading(false)

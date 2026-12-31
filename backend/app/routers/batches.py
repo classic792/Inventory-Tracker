@@ -117,7 +117,6 @@ def list_inventory(
             location_name=batch.location.name,
             transfer_destination_id=destinations.get(batch.id),
             location=batch.location,
-            date_photo_url=batch.date_photo_url,
             supplier_id=batch.supplier_id,
             batch_number=batch.batch_number,
             manufacturing_date=batch.manufacturing_date,

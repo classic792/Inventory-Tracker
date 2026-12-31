@@ -1,3 +1,5 @@
+import { labelDates } from '../services/labelDates'
+import PhoneScan from './PhoneScan'
 import { useEffect, useRef, useState } from 'react'
 import api from '../services/api'
 
@@ -6,7 +8,7 @@ function stopCamera(video) {
   video.srcObject = null
 }
 
-export default function ExpiryPhoto({ line, update }) {
+export default function ExpiryPhoto({ line, update, heading = "2. Scan manufacturing and expiry dates" }) {
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const image = useRef(null)
@@ -106,14 +108,21 @@ export default function ExpiryPhoto({ line, update }) {
     const patch = {detected, review, confirmed:false}
     for (const field of ['manufactured', 'expiry']) {
       const reading = review?.readings[field]
-      if (reading?.date && !reading.warning && !(review.confidence < 60)) {
+      if (reading?.date && !reading.warning && review.confidence >= 60) {
         detected[field] = reading.date
       }
       if (!line[field] || line[field] === line.detected[field]) {
         patch[field] = detected[field] || ''
       }
     }
+    if (review?.confidence >= 60 && review.number) detected.number = review.number
+    if (!line.number || line.number === line.detected.number) patch.number = detected.number || ''
     update(patch)
+  }
+
+  function chooseOrder(order) {
+    const {text} = line.review
+    applyDates({...line.review, order, readings:labelDates(text,order)})
   }
 
   function removePhoto() {
@@ -168,7 +177,7 @@ export default function ExpiryPhoto({ line, update }) {
   async function upload(file) {
     setError('')
     if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setError('Choose a JPEG, PNG or WebP image up to 5 MB.')
+      setError('Choose a Include MFG, EXP and the batch number in one clear photo. JPEG, PNG or WebP image up to 5 MB.')
       update({uploading:false})
       return
     }
@@ -191,11 +200,12 @@ export default function ExpiryPhoto({ line, update }) {
     }
   }
   return <fieldset className="space-y-2 border-t border-slate-200 pt-3">
-    <legend className="font-semibold">Expiry date photo (optional)</legend>
-    <p className="text-sm text-slate-600">JPEG, PNG or WebP · Up to 5 MB</p>
+    <legend className="font-semibold">{heading}</legend>
+    <p className="text-sm text-slate-600">Include MFG, EXP and the batch number in one clear photo. JPEG, PNG or WebP · Up to 5 MB</p>
     <div className="flex flex-wrap gap-3">
-      <button type="button" className="rounded-lg bg-blue-50 p-2 text-blue-800" disabled={line.uploading} onClick={openCamera}>
-        Capture photo
+      <PhoneScan disabled={line.uploading} onPhoto={upload} photoLabel={line.file ? 'Retake with phone' : 'Scan dates with phone'}/>
+      <button type="button" className="rounded-lg bg-blue-800 px-4 py-2 text-white" disabled={line.uploading} onClick={openCamera}>
+        Use laptop camera
       </button>
       <dialog ref={dialog} aria-label="Expiry date camera" onCancel={e => { e.preventDefault(); closeCamera() }}
         className="m-auto w-[min(94vw,640px)] rounded-xl p-4 backdrop:bg-black/70">
@@ -218,11 +228,12 @@ export default function ExpiryPhoto({ line, update }) {
         }}/>
       </label>
     </div>
+
     {line.file && <div className="flex items-center flex-wrap gap-3">
       <button type="button" className="rounded-lg border border-red-300 px-3 py-2 font-semibold text-red-700 bg-red-50" onClick={removePhoto}>
         Remove photo
       </button>
-      {line.uploading && <p role="status">{reading ? 'Reading dates...' : 'Uploading...'}</p>}
+      {line.uploading && <p role="status">{reading ? 'Reading label...' : 'Uploading...'}</p>}
     </div>}
     {line.batch && <p>Existing batches keep their recorded dates.</p>}
     {error && <p role="alert" className="text-red-800">{error}</p>}
@@ -251,22 +262,44 @@ export default function ExpiryPhoto({ line, update }) {
         {line.review ? <div role="status" className="space-y-2">
           {Number.isFinite(line.review.confidence) &&
             <p>Overall text confidence: {Math.round(line.review.confidence)}%</p>}
-          {line.review.confidence < 60 && <p className="text-amber-900">Low confidence. Enter the dates manually.</p>}
+          {(line.review.confidence < 60 || Object.values(line.review.readings).some(r => r.warning)) &&
+            <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              {line.review.confidence < 60 && <p>Low confidence. Dates from this scan have not been applied.</p>}
+              {line.review.candidates?.length > 0 &&
+                <p><strong>Possible dates (unverified)</strong> {line.review.candidates.join(' ? ')}</p>}
+              <p className="font-semibold">Text detected in the photo</p>
+              <pre className="whitespace-pre-wrap break-all rounded bg-white p-2">{line.review.text?.trim() || 'No readable text in this pass.'}</pre>
+              {line.review.alternate && <details>
+                <summary className="cursor-pointer">Other reading of the same photo</summary>
+                <pre className="whitespace-pre-wrap break-all">{line.review.alternate}</pre>
+              </details>}
+              <p>Crop around the printed dates and their MFG and EXP labels, then select Read selected area.</p>
+            </div>}
+          {(line.review.order || Object.values(line.review.readings).some(r => r.ambiguous)) &&
+            <div className="space-y-2">
+              <p>Which date order is printed on this label?</p>
+              {['DMY','MDY'].map(order => <button key={order} type="button"
+                aria-pressed={line.review.order === order} onClick={() => chooseOrder(order)}
+                className="mr-2 rounded border px-3 py-2 aria-pressed:bg-blue-800 aria-pressed:text-white">
+                {order === 'DMY' ? 'Day / Month / Year' : 'Month / Day / Year'}
+              </button>)}
+            </div>}
           {['manufactured','expiry'].map(field => {
             const reading = line.review.readings[field]
             return <div key={field}>
               <strong>{field === 'expiry' ? 'Expiry' : 'Manufacturing'}</strong>
-              {reading.label && ' (' + reading.label + ')'} {reading.date || reading.month}
+              {reading.label && ' (' + reading.label + ')'} {reading.date
+                ? new Date(reading.date+'T00:00:00Z').toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'UTC'})
+                : reading.month || reading.raw}
               {reading.warning && <p className="text-amber-900">{reading.warning}</p>}
             </div>
           })}
-        </div> : <p role="status">Automatic reading failed. Try a smaller area or enter the dates manually.</p>}
-        {!line.batch && <label className="flex gap-2 items-start">
-          <input type="checkbox" className="mt-1" required checked={line.confirmed}
-            disabled={!line.expiry || line.manufactured > line.expiry}
-            onChange={e => update({confirmed:e.target.checked})}/>
-          I checked the dates above against the photo and corrected them if necessary.
-        </label>}
+          {line.number && <p><strong>Batch number</strong> {line.number}</p>}
+          {line.expiry && line.expiry < new Date().toLocaleDateString('sv-SE') &&
+            <p role="alert">This expiry date has passed. Check the label before receiving stock.</p>}
+          {line.manufactured && line.manufactured > new Date().toLocaleDateString('sv-SE') &&
+            <p role="alert">Manufacturing date is in the future. Check the label and rescan.</p>}
+        </div> : <p role="status">Automatic reading failed. Try a smaller area or retake the photo.</p>}
       </>}
     </div>}
   </fieldset>
